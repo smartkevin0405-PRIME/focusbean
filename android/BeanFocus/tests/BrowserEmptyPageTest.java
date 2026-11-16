@@ -34,10 +34,24 @@ public class BrowserEmptyPageTest {
   // A page already exposed: no probe, no extra refresh of other views.
   AccessibilityNodeInfo empty=new AccessibilityNodeInfo().cls("android.widget.FrameLayout").bounds(0,1400,720,1420);AccessibilityNodeInfo emptyKeep=AccessibilityNodeInfo.obtain(empty);
   AccessibilityNodeInfo root=browser(BrowserHiddenAddressTest.watch());root.child(empty);empty.recycle();
-  r=read(root);ok(r.webHint.isEmpty());ok(emptyKeep.refreshes()==0);emptyKeep.recycle();
+  r=read(root);ok(r.webHint.contains("노출 웹 루트 1"));ok(r.roleNodes==1);ok(emptyKeep.refreshes()==0);emptyKeep.recycle();
+  // A direct Chromium root counts its role before the web-root early return.
+  root=browser(new AccessibilityNodeInfo().cls("android.view.View"));AccessibilityNodeInfo direct=root.getChild(2);direct.getExtras().putCharSequence(BrowserInspector.ROLE,"rootWebArea");direct.recycle();
+  r=read(root);ok(r.roleNodes==1);ok(r.exposedWebRoots==1);ok(r.diagnostic().contains("Chromium 역할 1"));ok(r.diagnostic().contains("노출 웹 루트 1"));
+  // The usual native WebView -> virtual rootWebArea shell counts both roots once,
+  // and never descends into the virtual document to manufacture diagnostics.
+  AccessibilityNodeInfo wrapper=new AccessibilityNodeInfo().cls("android.webkit.WebView");
+  direct=BrowserHiddenAddressTest.web().cls("android.view.View");AccessibilityNodeInfo documentKeep=AccessibilityNodeInfo.obtain(direct);
+  AccessibilityNodeInfo body=new AccessibilityNodeInfo();body.getExtras().putCharSequence(BrowserInspector.ROLE,"button");add(direct,body);add(wrapper,direct);
+  r=read(browser(wrapper));ok(r.roleNodes==1);ok(r.exposedWebRoots==2);ok(documentKeep.childReads()==1);documentKeep.recycle();
+  // Diagnostics themselves do not read a page body when player fallback is disabled.
+  wrapper=new AccessibilityNodeInfo().cls("android.webkit.WebView");direct=BrowserHiddenAddressTest.web().cls("android.view.View");documentKeep=AccessibilityNodeInfo.obtain(direct);add(direct,new AccessibilityNodeInfo());add(wrapper,direct);
+  root=browser(wrapper);r=BrowserInspector.read(root,PKG,false);root.recycle();ok(r.roleNodes==1);ok(r.exposedWebRoots==2);ok(documentKeep.childReads()==0);documentKeep.recycle();
   // A page root reported as not visible is counted, not inspected.
   AccessibilityNodeInfo hidden=BrowserHiddenAddressTest.web().visible(false);
-  r=read(browser(hidden));ok(r.hiddenWebRoots==1);ok(r.webHint.contains("숨은 웹 루트 1"));
+  r=read(browser(hidden));ok(r.hiddenWebRoots==1);ok(r.exposedWebRoots==0);ok(r.roleNodes==0);ok(r.webHint.contains("숨은 웹 루트 1"));
+  hidden=BrowserHiddenAddressTest.web();hidden.getExtras().putBoolean("AccessibilityNodeInfo.offscreen",true);
+  r=read(browser(hidden));ok(r.hiddenWebRoots==1);ok(r.exposedWebRoots==0);ok(r.roleNodes==0);
   // A view that cannot be re-read says so.
   r=read(browser(emptyContent().refreshable(false)));ok(r.webHint.contains("새로고침 실패"));
   // Re-reads are rate limited outside tests.

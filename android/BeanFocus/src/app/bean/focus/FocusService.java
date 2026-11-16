@@ -16,11 +16,12 @@ public class FocusService extends AccessibilityService {
  private GrowthTracker growth;private TelemetrySession webSession;private AppCatalog catalog;private GameShield shield;
  private long beat,lastGame=-2000,lastAction=-2000,reportAt;private int checks,events,blocks,errors,clickToken;
  private final BrowserScanPolicy browserBudget=new BrowserScanPolicy();
+ private final BlockerGuard.LockState blockerLock=new BlockerGuard.LockState();
  private String pendingBrowser="";private int pendingBrowserWindow=-1;
  private int browserScans,playerScans;private long lastBrowserMs,maxBrowserMs,totalBrowserMs;
  private final Runnable browserCheck=()->safe("브라우저 변경 점검",()->{
   String p=pendingBrowser;int window=pendingBrowserWindow;pendingBrowser="";pendingBrowserWindow=-1;
-  if(p.isEmpty()||!Prefs.shorts(this)||!awake()){browserBudget.endNavigation();return;}
+  if(p.isEmpty()||!(Prefs.shorts(this)||blockerProtection(p))||!awake()){browserBudget.endNavigation();return;}
   AccessibilityNodeInfo root=activeRoot(p,window);if(root==null){retryMissingRoot(p,window);return;}
   try{if(browserBudget.delay(SystemClock.elapsedRealtime(),p,root.getWindowId())>0){queueBrowserScan(p,root.getWindowId());return;}captureIds(root,p);inspect(root,p,false);}finally{root.recycle();}
  });
@@ -43,7 +44,7 @@ public class FocusService extends AccessibilityService {
  private final Map<String,PipDismissTracker> pipAttempts=new HashMap<>();
  private final Runnable windowCheck=()->safe("창 변경 점검",()->checkBlockedWindows());
  private long lastYoutubeToast=-10000;
- private long lastYouTubeScan=-1000,lastGuard=-2000,lastBlockerCheck=-1000,dumpUntil,dumpAt,dumpExpires;private String dump="아직 수집한 화면 ID가 없어요",dumpPackage="";
+ private long lastYouTubeScan=-1000,lastGuard=-2000,dumpUntil,dumpAt,dumpExpires;private String dump="아직 수집한 화면 ID가 없어요",dumpPackage="";
  static boolean requestDump(){if(current==null)return false;current.dumpUntil=SystemClock.elapsedRealtime()+30000;current.dumpAt=0;current.dumpExpires=0;current.dump="";current.dumpPackage="";return true;}
  static String viewIds(){if(current==null)return "서비스 연결이 필요해요";FocusService s=current;if(SystemClock.elapsedRealtime()>s.dumpExpires){s.dump="";s.dumpPackage="";return "수집한 ID가 없거나 5분이 지나 지워졌어요";}return "수집 앱: "+s.dumpPackage+"\n텍스트·주소는 포함하지 않아요.\n\n"+s.dump;}
  private void captureIds(AccessibilityNodeInfo root,String pkg){long now=SystemClock.elapsedRealtime();if(now>dumpUntil||now-dumpAt<1000||!(YouTubeInspector.isPackage(pkg)||catalog.browser(pkg)||AppCatalog.webHost(pkg)||SettingsGuard.surface(pkg)))return;dump=ViewIdSnapshot.collect(root);dumpPackage=pkg;dumpAt=now;dumpExpires=now+300000;}
@@ -94,14 +95,28 @@ public class FocusService extends AccessibilityService {
  }
  private static boolean emergencySurface(String p){return DeviceConstants.emergency(p);}
 
- private SettingsGuard.Match guardMatch(AccessibilityNodeInfo root,String p){
-  if(BlockerGuard.surface(p))return BlockerGuard.ownSwitch(root)==BlockerGuard.ON?new SettingsGuard.Match("삼성 인터넷 광고 차단 기능 · 켜진 집중콩 보호",true,false,false,8):new SettingsGuard.Match("",false,false,false,0);
+ private boolean blockerProtection(String p){
+  boolean enabled=Prefs.enabled(this)&&FocusLock.active(this)&&Prefs.get(this).getBoolean("guard_locked_settings",true);
+  blockerLock.scope(enabled?Prefs.get(this).getString("lock_id",""):"");
+  return enabled&&BlockerGuard.surface(p);
+ }
+ private SettingsGuard.Match guardMatch(AccessibilityNodeInfo root,String p,int blockerState){
+  if(BlockerGuard.surface(p)){
+   if(!blockerLock.observe(Prefs.get(this).getString("lock_id",""),p,blockerState))return new SettingsGuard.Match("",false,false,false,0);
+   // Observe and repair before the navigation cooldown. A missed event cannot turn
+   // an already-observed ON into a permanently permitted OFF later in the same lock.
+   String reason=blockerState==BlockerGuard.OFF?"집중콩 꺼짐 복구 요청 "+(BlockerGuard.restore(root)?"전달":"실패"):"켜진 집중콩 보호";
+   return new SettingsGuard.Match("삼성 인터넷 광고 차단 기능 · "+reason,true,false,false,8);
+  }
   return SettingsGuard.decide(p,SettingsNodeCollector.collect(root),Prefs.shorts(this),RemovalAccess.allowed(this));
  }
 
  private boolean guard(AccessibilityNodeInfo root,String p){
+  return guard(root,p,BlockerGuard.NONE);
+ }
+ private boolean guard(AccessibilityNodeInfo root,String p,int blockerState){
   if(!FocusLock.active(this)||!Prefs.get(this).getBoolean("guard_locked_settings",true)||!(SettingsGuard.surface(p)||BlockerGuard.surface(p)))return false;
-  SettingsGuard.Match m=guardMatch(root,p);guardState=m.reason.isEmpty()?"허용":m.reason;if(m.reason.isEmpty())return false;
+  SettingsGuard.Match m=guardMatch(root,p,blockerState);guardState=m.reason.isEmpty()?"허용":m.reason;if(m.reason.isEmpty())return false;
   if(m.own&&m.installer){
    if(RemovalAccess.ready(this)&&RemovalAccess.grant(this))return false;
    if(RemovalAccess.request(this))Toast.makeText(this,"집중콩 · 삭제 허용 대기를 시작했어요. 10분 뒤 삭제 화면을 다시 열거나 앱에서 진행하세요.",Toast.LENGTH_LONG).show();
@@ -109,7 +124,18 @@ public class FocusService extends AccessibilityService {
   long now=SystemClock.elapsedRealtime();if(now-lastGuard<900)return true;lastGuard=now;int window=root.getWindowId();
   if(m.rule==8)Toast.makeText(this,"집중 잠금 중에는 삼성 인터넷 광고 차단 기능에서 집중콩을 끌 수 없어요",Toast.LENGTH_SHORT).show();
   boolean delivered=globalActionFor(GLOBAL_ACTION_BACK,p);browserState="잠금 설정 가드 · "+m.reason+" · 뒤로 요청 "+(delivered?"전달됨":"실패");
-  handler.postDelayed(()->safe("설정 가드 재확인",()->{if(!FocusLock.active(this)||!Prefs.get(this).getBoolean("guard_locked_settings",true)||!awake())return;AccessibilityNodeInfo again=activeRoot(p,window);if(again!=null)try{if(!guardMatch(again,p).reason.isEmpty()){globalActionFor(GLOBAL_ACTION_HOME,p);browserState="잠금 설정 가드 · 보호 화면이 남아 홈 이동 요청";}}finally{again.recycle();}}),650);return true;
+  handler.postDelayed(()->safe("설정 가드 재확인",()->{
+   if(!FocusLock.active(this)||!Prefs.get(this).getBoolean("guard_locked_settings",true)||!awake())return;
+   AccessibilityNodeInfo again=activeRoot(p,window);if(again!=null)try{
+    int state=BlockerGuard.NONE;
+    if(BlockerGuard.surface(p)){
+     if(!blockerProtection(p))return;
+     if(browserBudget.delay(SystemClock.elapsedRealtime(),p,window)>0){queueBrowserScan(p,window);return;}
+     state=readBrowser(again,p,false).blockerSwitch;
+    }
+    if(!guardMatch(again,p,state).reason.isEmpty()){globalActionFor(GLOBAL_ACTION_HOME,p);browserState="잠금 설정 가드 · 보호 화면이 남아 홈 이동 요청";}
+   }finally{again.recycle();}
+  }),650);return true;
  }
  private boolean requestRecentClose(){
   long now=SystemClock.elapsedRealtime();if(!recentClose.request(now,shieldOwners)){Toast.makeText(this,"최근 앱 정리는 2분에 한 번 사용할 수 있어요.",Toast.LENGTH_SHORT).show();return false;}
@@ -150,20 +176,20 @@ public class FocusService extends AccessibilityService {
    if(YouTubeInspector.isPackage(p)&&!youtubeEventDue(p))return;
    AccessibilityNodeInfo root=activeRoot(p,-1);if(root!=null)try{captureIds(root,p);if(guard(root,p))return;if(YouTubeInspector.isPackage(p)){if(blockedApp(p))checkBlockedWindows();else inspectYouTube(root);return;}}finally{root.recycle();}
   }
-  // Samsung Internet's ad blocker list: leave it while BeanFocus's switch there is on (lock only).
-  if(BlockerGuard.surface(p)&&FocusLock.active(this)&&(event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED||SystemClock.elapsedRealtime()-lastBlockerCheck>=400)){
-   lastBlockerCheck=SystemClock.elapsedRealtime();AccessibilityNodeInfo root=activeRoot(p,-1);if(root!=null)try{if(guard(root,p))return;}finally{root.recycle();}
-  }
+  // Samsung blocker checks run inside the shared browser walk, including when
+  // Shorts detection is disabled. Events and the watchdog consume the same slot.
   if(blockedApp(p)){// Reject stale events if that app no longer owns an interactive window.
    AccessibilityNodeInfo root=activeRoot(p,-1);if(root!=null){try{checkBlockedWindows();}finally{root.recycle();}}return;
   }
-  if(!Prefs.shorts(this))return;
+  if(!Prefs.shorts(this)&&!blockerProtection(p))return;
+  boolean confirmedNavigation=false;
   if(event.getEventType()==AccessibilityEvent.TYPE_VIEW_CLICKED){
    clickToken++;browserBudget.endNavigation(); // A newer click invalidates the earlier navigation.
    AccessibilityNodeInfo node=event.getSource();if(node!=null)try{
     boolean candidate=catalog.browser(p)||AppCatalog.webHost(p)||UrlRules.isShorts(String.valueOf(node.getExtras().getCharSequence(BrowserInspector.TARGET)));
     if(!candidate)return;
     boolean link=BrowserInspector.clickedShorts(node,false);
+    confirmedNavigation=BrowserInspector.navigation(node);
     // A tab ID is only a hint here. The delayed check must establish the current YouTube page.
     if(link||BrowserInspector.clickedShorts(node,true)){queueClickedShorts(p,event.getWindowId());return;}
    }finally{node.recycle();}
@@ -171,11 +197,12 @@ public class FocusService extends AccessibilityService {
   if(!(catalog.browser(p)||AppCatalog.webHost(p)))return;
   int type=event.getEventType();
   boolean navigation=type==AccessibilityEvent.TYPE_VIEW_CLICKED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+  confirmedNavigation|=type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
   if(type==AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED){
-   AccessibilityNodeInfo source=event.getSource();if(source!=null)try{navigation=BrowserAddress.field(source.getViewIdResourceName());}finally{source.recycle();}
+   AccessibilityNodeInfo source=event.getSource();if(source!=null)try{navigation=BrowserAddress.field(source.getViewIdResourceName());confirmedNavigation=navigation&&!(source.isEditable()&&source.isFocused());}finally{source.recycle();}
   }
   if(navigation){
-   browserBudget.navigation(SystemClock.elapsedRealtime(),p,event.getWindowId());
+   browserBudget.navigation(SystemClock.elapsedRealtime(),p,event.getWindowId(),confirmedNavigation);
   }
   queueBrowserScan(p,event.getWindowId());
  }
@@ -192,7 +219,7 @@ public class FocusService extends AccessibilityService {
  private BrowserInspector.Result readBrowser(AccessibilityNodeInfo root,String p,boolean confirmAction){
   long started=SystemClock.elapsedRealtime();browserBudget.scanned(started,p,root.getWindowId());
   try{
-   BrowserInspector.Result r=BrowserInspector.read(root,p,confirmAction||browserBudget.allowPlayer(started),confirmAction||browserBudget.navigating(started),browserBudget.host());
+   BrowserInspector.Result r=BrowserInspector.read(root,p,Prefs.shorts(this)&&(confirmAction||browserBudget.allowPlayer(started)),confirmAction||browserBudget.navigating(started),browserBudget.host());
    if(r.playerChecked){playerScans++;browserBudget.playerScanned(SystemClock.elapsedRealtime());}
    browserBudget.rememberHost(r.hostEvidence());
    return r;
@@ -208,9 +235,11 @@ public class FocusService extends AccessibilityService {
   }}finally{for(AccessibilityWindowInfo w:windows)w.recycle();}return null;
  }
  private void inspect(AccessibilityNodeInfo root,String p,boolean telemetry){
-  if(!Prefs.shorts(this)){if(telemetry)sampleWeb(null);return;}
+  boolean protectBlocker=blockerProtection(p);
+  if(!Prefs.shorts(this)&&!protectBlocker){if(telemetry)sampleWeb(null);return;}
   if(browserBudget.delay(SystemClock.elapsedRealtime(),p,root.getWindowId())>0)return;
   cancelBrowserScan();BrowserInspector.Result result=readBrowser(root,p,false);browserState=p+"\n"+result.diagnostic();
+  if(protectBlocker&&guard(root,p,result.blockerSwitch))return;
   if(result.editing)browserBudget.endNavigation();
   if(Prefs.shorts(this)&&!result.editing){
    if(BlockPolicy.browserShorts(result.url,result.editing,result.playerShorts,result.confirmedHome()))backFromShorts(p,root.getWindowId());
@@ -262,7 +291,7 @@ public class FocusService extends AccessibilityService {
   if(!awake()){shield.hide();sampleWeb(null);return;}
   AccessibilityNodeInfo root=getRootInActiveWindow();boolean sampled=false;
   if(root!=null)try{observeRecent(root);String p=packageOf(root);captureIds(root,p);
-   if(Prefs.enabled(this)&&guard(root,p)){}
+   if(Prefs.enabled(this)&&SettingsGuard.surface(p)&&guard(root,p)){}
    else if(YouTubeInspector.isPackage(p)){if(blockedApp(p))checkBlockedWindows();else inspectYouTube(root);}
    else if(Prefs.enabled(this)&&blockedApp(p))checkBlockedWindows();
    else if(catalog.browser(p)||AppCatalog.webHost(p)){inspect(root,p,true);sampled=true;}

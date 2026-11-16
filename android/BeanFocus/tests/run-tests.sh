@@ -17,7 +17,7 @@ java -cp build/test-telemetry app.bean.focus.TelemetrySessionTest
 mkdir -p build/test-content-blocker
 java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-content-blocker tests/content_blocker_fakes/android/{content/Context,content/ContentProvider,content/ContentValues,content/SharedPreferences,content/Intent,content/pm/PackageManager,database/Cursor,net/Uri,os/ParcelFileDescriptor}.java tests/fakes/android/os/SystemClock.java tests/content_blocker_fakes/app/bean/focus/{Prefs,R}.java src/app/bean/focus/{SamsungContentBlocker,ShortsFilterProvider,ShortsFilterRules}.java tests/SamsungContentBlockerCacheTest.java
 java -cp build/test-content-blocker app.bean.focus.SamsungContentBlockerCacheTest
-java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-browser tests/browser_fakes/android/{os/Bundle,graphics/Rect,view/accessibility/AccessibilityNodeInfo}.java src/app/bean/focus/{BrowserInspector,BrowserPlayerInspector,BrowserScanPolicy,WebShortsRules,BrowserAddress,UrlRules,BlockPolicy,YouTubeInspector,SettingsGuard,SettingsNodeCollector,DeviceConstants,ViewIdSnapshot,RecentsInspector,BlockerGuard}.java tests/{BlockerGuardTest,BrowserInspectorTest,BrowserPlayerTest,BrowserNavigationTest,BrowserHiddenAddressTest,BrowserEmptyPageTest,YouTubeSettingsTest,SettingsGuardDecideTest}.java
+java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-browser tests/browser_fakes/android/{os/Bundle,graphics/Rect,view/accessibility/AccessibilityNodeInfo}.java src/app/bean/focus/{BrowserInspector,BrowserPlayerInspector,BrowserScanPolicy,WebShortsRules,BrowserAddress,UrlRules,BlockPolicy,YouTubeInspector,SettingsGuard,SettingsNodeCollector,DeviceConstants,ViewIdSnapshot,RecentsInspector,BlockerGuard}.java tests/{BlockerGuardTest,BlockerGuardLockTest,BrowserInspectorTest,BrowserPlayerTest,BrowserNavigationTest,BrowserHiddenAddressTest,BrowserEmptyPageTest,YouTubeSettingsTest,SettingsGuardDecideTest}.java
 java -cp build/test-browser app.bean.focus.BrowserInspectorTest
 java -cp build/test-browser app.bean.focus.YouTubeSettingsTest
 java -cp build/test-browser app.bean.focus.SettingsGuardDecideTest
@@ -26,6 +26,7 @@ java -cp build/test-browser app.bean.focus.BrowserNavigationTest
 java -cp build/test-browser app.bean.focus.BrowserHiddenAddressTest
 java -cp build/test-browser app.bean.focus.BrowserEmptyPageTest
 java -cp build/test-browser app.bean.focus.BlockerGuardTest
+java -cp build/test-browser app.bean.focus.BlockerGuardLockTest
 node tests/guard_test.cjs
 node tests/channel_test.cjs
 node tests/stats_test.cjs

@@ -22,10 +22,18 @@ public class BrowserInspectorTest {
   web.getExtras().putCharSequence("url","https://youtube.com/watch?v=lesson");link.getExtras().putCharSequence(BrowserInspector.TARGET,"https://youtube.com/shorts/recommendation");link.child(image);web.child(link);root.child(web);
   ok(!UrlRules.isShorts(BrowserInspector.read(root,pkg).url));ok(BrowserInspector.clickedShorts(image,false));
   link.getExtras().putCharSequence(BrowserInspector.TARGET,"https://youtube.com.evil.example/shorts/fake");ok(!BrowserInspector.clickedShorts(image,false));
+  ok(BrowserInspector.navigation(image)); // still a navigation, regardless of destination
   link.id("shorts-tab");ok(!BrowserInspector.clickedShorts(image,false));ok(BrowserInspector.clickedShorts(image,true));
   link.id(pkg+":id/shorts-tab");ok(!BrowserInspector.clickedShorts(image,true));
   web.getExtras().putCharSequence("url","");ok(!BrowserInspector.read(root,pkg).youtube());
   root.recycle();web.recycle();link.recycle();image.recycle();
+  // Only real links/native tab selection invalidate remembered hosts. Media targets
+  // and ordinary player buttons are not page navigation.
+  link=node();image=node();link.child(image);link.getExtras().putCharSequence(BrowserInspector.TARGET,"https://m.youtube.com/watch?v=lesson");ok(BrowserInspector.navigation(image));
+  link.getExtras().putCharSequence(BrowserInspector.TARGET,"blob:https://m.youtube.com/video");ok(!BrowserInspector.navigation(image));
+  link.getExtras().putCharSequence(BrowserInspector.TARGET,"https://m.youtube.com/video.mp4");link.getExtras().putCharSequence(BrowserInspector.ROLE,"video");ok(!BrowserInspector.navigation(image));
+  link.getExtras().putCharSequence(BrowserInspector.TARGET,"");image.id(pkg+":id/tab_title");ok(BrowserInspector.navigation(image));
+  image.id("tab_title");ok(!BrowserInspector.navigation(image));image.id(pkg+":id/play_button");ok(!BrowserInspector.navigation(image));ok(!BrowserInspector.navigation(null));link.recycle();image.recycle();
   // Samsung/Chromium native WebView wrapper -> virtual document root: no page scan
   // is necessary to recover the path, and sibling toolbar order cannot win.
   root=node();web=node().cls("android.webkit.WebView");AccessibilityNodeInfo document=node();

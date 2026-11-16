@@ -60,6 +60,17 @@ public class BrowserScanPolicyTest {
   // Host memory is a tri-state per window, cleared by any scope change.
   p.reset();p.scanned(0,"samsung",3);ok(p.host()==0);p.rememberHost(1);ok(p.host()==1);p.rememberHost(0);ok(p.host()==1);p.rememberHost(-1);ok(p.host()==-1);
   p.rememberHost(5);ok(p.host()==1);p.scanned(600,"samsung",4);ok(p.host()==0);p.rememberHost(1);p.scanned(1200,"chrome",4);ok(p.host()==0);p.rememberHost(1);p.reset();ok(p.host()==0);
+  // A confirmed navigation in the SAME window clears stale negative host memory,
+  // without granting a second scan in the event/watchdog shared slot.
+  p.scanned(0,"samsung",3);p.playerScanned(0);p.rememberHost(-1);
+  p.navigation(100,"samsung",3);ok(p.host()==0);ok(p.delay(100,"samsung",3)==400);ok(!p.allowPlayer(100));
+  p.rememberHost(1);p.navigation(150,"samsung",3);ok(p.host()==0);
+  // A no-window-ID link/tab event has the same invalidation semantics.
+  p.rememberHost(-1);p.navigation(200,"samsung",-1);ok(p.host()==0);ok(p.delay(200,"samsung",3)==300);p.scanned(500,"samsung",3);ok(p.host()==0);
+  // Ordinary playback/scroll scans and generic control-click retries preserve hosts.
+  p.rememberHost(-1);p.scanned(1000,"samsung",3);ok(p.host()==-1);
+  p.navigation(1100,"samsung",3,false);ok(p.host()==-1);ok(p.delay(1100,"samsung",3)==400);
+  p.rememberHost(1);p.navigation(1200,"samsung",3,false);ok(p.host()==1);
   System.out.println("Browser scan budget: "+checks+" checks passed");
  }
 }
