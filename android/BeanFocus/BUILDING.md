@@ -46,7 +46,7 @@ bash tests/run-tests.sh
 python3 tests/audit_015.py
 ```
 
-기본 러너는 Java 테스트 25개와 Node 테스트 4개를 실행한다.
+기본 러너는 Java 테스트 27개와 Node 테스트 4개를 실행한다. 삼성 콘텐츠 차단기의 매니페스트 XML 구조 검사(정상/오류 9개 사례)와 provider 파일 캐시·락 분리 검사를 포함한다.
 `audit_010.py`~`audit_014.py`는 이전 버전 전용 기록이며 현재 검증에는 `audit_015.py`를 사용한다.
 Android 대역 테스트이므로 실제 One UI 접근성·PiP·보안 폴더 동작 검증을 대신하지 않는다.
 
