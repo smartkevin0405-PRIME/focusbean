@@ -1,6 +1,7 @@
 """Source integration guards; runtime behavior is covered by the Java suites."""
 from pathlib import Path
 import re
+import xml.etree.ElementTree as ET
 
 root = Path(__file__).resolve().parents[1]
 src = root / 'src/app/bean/focus'
@@ -80,6 +81,21 @@ service = (src / 'FocusService.java').read_text(encoding='utf-8-sig')
 assert 'SettingsGuard.surface(p)||BlockerGuard.surface(p)' in service and 'BlockerGuard.ownSwitch(root)==BlockerGuard.ON' in service
 blocker = (src / 'SamsungContentBlocker.java').read_text(encoding='utf-8-sig')
 assert 'ShortsFilterRules.announce(' in blocker and 'samsung_blocker_notified_wall' in blocker
+# Personal development setup must remain explicit, including when accessibility is disconnected.
+resources = ET.parse(root / 'res/values/strings.xml').getroot()
+strings = {e.get('name'): ''.join(e.itertext()) for e in resources.findall('string')}
+setup = strings['samsung_blocker_setup']
+hint = strings['samsung_blocker_development_hint']
+for text in (setup, hint, strings['service_description']):
+    assert 'internet://contentblock' in text and '개인' in text and '일반 사용자 배포용' in text
+assert '애드온/광고 차단 기능' in setup and '모드가 풀려' in setup
+assert '확인할 수 없음' in hint and '현재 모드나 차단 활성 상태를 증명하지 않음' in hint
+assert 'getString(R.string.samsung_blocker_setup)' in (src / 'MainActivity.java').read_text(encoding='utf-8-sig')
+assert 'c.getString(R.string.samsung_blocker_development_hint)' in blocker
+diagnostics = body('String diagnostics(')
+assert 'String samsung=SamsungContentBlocker.diagnostics(c);' in diagnostics
+assert diagnostics.count('+samsung') == 2  # Both connected and disconnected return paths.
+assert 'ACTION_UPDATE);update.setData(Uri.parse("package:"+c.getPackageName()));update.setPackage(pkg)' in blocker
 assert 'SamsungContentBlocker.browserChanged(' in (src / 'FocusService.java').read_text(encoding='utf-8-sig')
 assert 'versionCode="15"' in manifest and 'versionName="0.15-beta"' in manifest
 assert 'QUERY_ALL_PACKAGES' in manifest and 'WRITE_SECURE_SETTINGS' not in manifest

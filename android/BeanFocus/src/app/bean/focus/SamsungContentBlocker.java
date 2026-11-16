@@ -13,6 +13,7 @@ import java.nio.charset.StandardCharsets;
  */
 final class SamsungContentBlocker {
  static final String ACTION_UPDATE="com.samsung.android.sbrowser.contentBlocker.ACTION_UPDATE";
+ // Outbound browser settings action, not an intent-filter for a blocker activity.
  static final String ACTION_SETTING="com.samsung.android.sbrowser.contentBlocker.ACTION_SETTING";
  static final String[] BROWSERS={"com.sec.android.app.sbrowser","com.sec.android.app.sbrowser.beta"};
  private static final String FILE="samsung_shorts_filters.txt";
@@ -23,6 +24,7 @@ final class SamsungContentBlocker {
  /**
   * Tells Samsung Internet to re-read the list when Shorts blocking turns on/off (lock start/end too),
   * after the browser is installed or updated, and again every few hours.
+  * This requests a filter refresh; it does not register the app or enable development mode.
   */
  static synchronized void sync(Context c){
   boolean active=Prefs.shorts(c);long now=SystemClock.elapsedRealtime();
@@ -57,12 +59,14 @@ final class SamsungContentBlocker {
   for(String pkg:BROWSERS)if(pkg.equals(caller)){Prefs.get(c).edit().putLong("samsung_blocker_served_wall",System.currentTimeMillis()).apply();return;}
  }
  static String status(Context c){
-  if(!installed(c))return "삼성 인터넷 차단 목록: 삼성 인터넷이 없거나 광고 차단 기능를 지원하지 않음";
+  if(!installed(c))return "삼성 인터넷 차단 목록: 삼성 인터넷이 없거나 광고 차단 기능을 지원하지 않음";
   long at=Prefs.get(c).getLong("samsung_blocker_served_wall",0),told=Prefs.get(c).getLong("samsung_blocker_notified_wall",0),now=System.currentTimeMillis();
   String rules=Prefs.shorts(c)?"쇼츠 규칙 켜짐":"쇼츠 차단 꺼짐 · 쇼츠 규칙 없음";
   String notice=told>0?" · 마지막 알림 "+minutes(now,told)+"분 전":"";
-  if(at<=0)return "삼성 인터넷 차단 목록: 아직 가져가지 않음 · 광고 차단 기능에서 집중콩을 켜세요 · "+rules+notice;
+  if(at<=0)return "삼성 인터넷 차단 목록: 아직 가져가지 않음 · "+rules+notice;
   return "삼성 인터넷 차단 목록: 삼성 인터넷이 "+minutes(now,at)+"분 전에 가져감 · "+rules+notice;
  }
+ /** Fetch/notice timestamps cannot reveal registration, development mode or current browser enablement. */
+ static String diagnostics(Context c){return status(c)+"\n"+c.getString(R.string.samsung_blocker_development_hint);}
  private static long minutes(long now,long at){return Math.max(0,(now-at)/60000);}
 }
