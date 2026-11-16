@@ -158,7 +158,10 @@ Windows PowerShell 5.1에서는 `System.IO.Compression.FileSystem`만 로드하�
 도구 버전과 경로를 고정해 컴파일·패키징 절차를 재현한다. ZIP 타임스탬프와
 도구 배포본 차이 때문에 동일 소스를 반복 빌드해도 APK의 SHA-256이 달라질 수
 있으며 바이트 단위 재현성을 보장하지 않는다. `.github/workflows/validate.yml`은
-Linux/API 35/Build Tools 35.0.0/ECJ 경로를 검증하며 이 Windows 조합의 실행을 대신하지 않는다.
+Linux와 `windows-latest`에서 JDK 17/API 35/Build Tools 35.0.0을 준비하고 Node.js를
+24.18.0으로 고정한다. Linux 작업은 ECJ를, Windows 작업은 새 `powershell.exe`
+(Windows PowerShell 5.1) 프로세스에서 테스트와 `build.ps1 -UnsignedOnly`를 실행한다.
+CI의 도구 조합은 위 로컬 JBR/API 37/Build Tools 36.0.0 조합과 구별한다.
 
 기본 결과는 **서명 없는** `build/windows/aligned.apk`다. 컴파일·DEX 생성·리소스
 패키징·ZIP 정렬을 확인한 결과이며 설치나 실기기 차단 검증을 뜻하지 않는다.
