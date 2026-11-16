@@ -27,8 +27,8 @@ assert 'SHIELD_DISMISS_PIP' in windows and 'ACTION_DISMISS' in windows
 assert 'isInPictureInPictureMode()' in body('boolean globalActionFor(')
 assert 'emergencySurface' in body('boolean blockedApp(')
 assert 'protectedForeground' in windows and 'shield.hide()' in windows
-assert 'FocusLock.active(this)' in body('boolean guard(') and 'guard_locked_settings' in body('boolean guard(')
-assert 'surface(p)' in body('boolean guard(')
+assert 'FocusLock.active(this)' in body('boolean guard(AccessibilityNodeInfo root,String p,int blockerState)') and 'guard_locked_settings' in body('boolean guard(AccessibilityNodeInfo root,String p,int blockerState)')
+assert 'surface(p)' in body('boolean guard(AccessibilityNodeInfo root,String p,int blockerState)')
 assert 'windowCheck,300' in body('void handleEvent(')
 assert 'BrowserInspector.read(' not in body('void handleEvent(')
 assert 'queueBrowserScan(' in body('void handleEvent(')
@@ -78,7 +78,7 @@ assert 'com.samsung.android.sbrowser.permission.CONTENTBLOCKER' in manifest
 assert 'android:isAccessibilityTool="true"' in (root / 'res/xml/accessibility.xml').read_text(encoding='utf-8-sig')
 # During a lock, Samsung Internet's ad blocker list cannot turn BeanFocus off.
 service = (src / 'FocusService.java').read_text(encoding='utf-8-sig')
-assert 'SettingsGuard.surface(p)||BlockerGuard.surface(p)' in service and 'BlockerGuard.ownSwitch(root)==BlockerGuard.ON' in service
+assert 'SettingsGuard.surface(p)||BlockerGuard.surface(p)' in service and 'blockerLock.observe(' in service and 'BlockerGuard.restore(root)' in service
 blocker = (src / 'SamsungContentBlocker.java').read_text(encoding='utf-8-sig')
 assert 'ShortsFilterRules.announce(' in blocker and 'samsung_blocker_notified_wall' in blocker
 # Personal development setup must remain explicit, including when accessibility is disconnected.
