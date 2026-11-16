@@ -46,7 +46,7 @@ bash tests/run-tests.sh
 python3 tests/audit_015.py
 ```
 
-기본 러너는 Java 테스트 23개와 Node 테스트 4개를 실행한다.
+기본 러너는 Java 테스트 25개와 Node 테스트 4개를 실행한다.
 `audit_010.py`~`audit_014.py`는 이전 버전 전용 기록이며 현재 검증에는 `audit_015.py`를 사용한다.
 Android 대역 테스트이므로 실제 One UI 접근성·PiP·보안 폴더 동작 검증을 대신하지 않는다.
 
@@ -100,33 +100,101 @@ unset SIGNING_STORE_PASSWORD SIGNING_KEY_PASSWORD
 
 ## Windows에서 테스트·빌드
 
-`tests/run-tests.ps1`과 `build.ps1`은 PowerShell용 러너다. JDK와 Node.js,
-Android SDK를 사용하며 ECJ·Python·Bash를 별도로 설치하지 않아도 된다.
+`tests/run-tests.ps1`과 `build.ps1`은 Windows PowerShell 5.1 이상용 러너다.
+빌드에는 JDK와 Android SDK가 필요하고 테스트에는 Node.js도 필요하다.
+이 두 러너에는 ECJ·Python·Bash가 필요 없다. 별도의 소스 감사인
+`tests/audit_015.py`를 실행할 때만 Python 3가 필요하다.
 테스트는 `javac --release 8`, Android 앱은 Android의 `android.jar`를
 boot classpath로 지정해 Java 8 바이트코드로 컴파일한 뒤 D8로 변환한다.
 호스트 JDK의 최신 Java API를 Android API로 잘못 사용하는 일을 방지한다.
 
+SDK Manager에서 아래 도구를 준비하고 파일 존재 여부를 먼저 확인한다.
+스크립트는 도구를 자동으로 다운로드하지 않는다. Windows 경로를 지정하는
+빌드에는 위 Linux용 ECJ를 다운로드할 필요가 없다.
+
 ```powershell
-cd android\BeanFocus
 $env:JAVA_HOME = 'C:\Program Files\Android\Android Studio\jbr'
-$env:ANDROID_JAR = "$env:LOCALAPPDATA\Android\Sdk\platforms\android-35\android.jar"
-$env:BUILD_TOOLS = "$env:LOCALAPPDATA\Android\Sdk\build-tools\35.0.0"
-.\tests\run-tests.ps1
-.\build.ps1
+$env:ANDROID_JAR = "$env:LOCALAPPDATA\Android\Sdk\platforms\android-37.0\android.jar"
+$env:BUILD_TOOLS = "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.0.0"
+$required = @(
+    "$env:JAVA_HOME\bin\java.exe", "$env:JAVA_HOME\bin\javac.exe", "$env:JAVA_HOME\bin\jar.exe",
+    $env:ANDROID_JAR, "$env:BUILD_TOOLS\aapt2.exe", "$env:BUILD_TOOLS\zipalign.exe",
+    "$env:BUILD_TOOLS\lib\d8.jar", "$env:BUILD_TOOLS\core-lambda-stubs.jar"
+)
+foreach ($tool in $required) {
+    if (-not (Test-Path -LiteralPath $tool -PathType Leaf)) { throw "Missing build tool: $tool" }
+}
+# 저장소 루트에서 실행한다.
+& .\android\BeanFocus\tests\run-tests.ps1
+& .\android\BeanFocus\build.ps1 -UnsignedOnly
 ```
 
 각 경로는 `-JdkHome`, `-AndroidJar`, `-BuildTools` 매개변수로도 전달할 수 있다.
-현재 Windows 검증에는 설치되어 있던 JDK 25.0.2, API 37.0 `android.jar`,
-Build Tools 36.0.0을 사용했다. `minSdkVersion=26`, `targetSdkVersion=35`는
-Manifest 값 그대로이며, 다른 도구 버전으로 만든 APK와의 바이트 일치는 보장하지 않는다.
-API 37을 쓰려면 위 `ANDROID_JAR` 경로를 `platforms\android-37.0\android.jar`로 바꾼다.
+2026-11-16 검증 환경은 Windows PowerShell 5.1, Android Studio JBR JDK 25.0.2,
+API 37.0 `android.jar`, Build Tools 36.0.0이다. 저장소 루트에서 새 PowerShell
+프로세스로 실행하는 정확한 무서명 빌드 명령은 다음과 같다. 사용자 계정과 SDK
+설치 위치가 다르면 경로만 바꾼다.
+
+```powershell
+powershell.exe -NoProfile -File .\android\BeanFocus\build.ps1 -UnsignedOnly -JdkHome 'C:\Program Files\Android\Android Studio\jbr' -AndroidJar 'C:\Users\smart\AppData\Local\Android\Sdk\platforms\android-37.0\android.jar' -BuildTools 'C:\Users\smart\AppData\Local\Android\Sdk\build-tools\36.0.0'
+```
+
+Windows PowerShell 5.1에서는 `System.IO.Compression.FileSystem`만 로드하면
+`ZipArchiveMode` 형식을 찾지 못할 수 있다. `build.ps1`은
+`System.IO.Compression`을 먼저 로드하므로 별도의 사전 로드가 필요 없다.
+`-UnsignedOnly`와 `-Sign`은 함께 지정할 수 없으며, 아무 스위치도 지정하지
+않으면 무서명 빌드다. `SIGNING_*` 환경변수가 있어도 `-Sign` 없이는 사용하지 않는다.
+
+설치된 Windows 도구의 SHA-256(위 Linux 배포본 해시와 구별):
+
+| 도구 | SHA-256 |
+|---|---|
+| API 37.0 android.jar | `bf1b4387cc7ca94fc6ef684f040d9d16fbf16248e181819f020736ea2053f177` |
+| Build Tools 36.0.0 aapt2.exe | `babf3122e515ddb954c5ac4669e085ce990536c035e3072de30127bddd6e3608` |
+| Build Tools 36.0.0 zipalign.exe | `c503c7da88bd4f6cddbcc8d3febd41e1e5022a525147f05f8caf4602353409c0` |
+| Build Tools 36.0.0 lib/d8.jar | `4097ff9c46c185c6e7214da7fe9b1befb5adeea5cc9ca349270e0249904f9240` |
+| Build Tools 36.0.0 core-lambda-stubs.jar | `2feb8df434cae3218ed9ffe9bae01ddec101d1dc5e12824c4209f61e283e0d3d` |
+
+도구 버전과 경로를 고정해 컴파일·패키징 절차를 재현한다. ZIP 타임스탬프와
+도구 배포본 차이 때문에 동일 소스를 반복 빌드해도 APK의 SHA-256이 달라질 수
+있으며 바이트 단위 재현성을 보장하지 않는다. `.github/workflows/validate.yml`은
+Linux/API 35/Build Tools 35.0.0/ECJ 경로를 검증하며 이 Windows 조합의 실행을 대신하지 않는다.
 
 기본 결과는 **서명 없는** `build/windows/aligned.apk`다. 컴파일·DEX 생성·리소스
 패키징·ZIP 정렬을 확인한 결과이며 설치나 실기기 차단 검증을 뜻하지 않는다.
+`build/`는 Git에서 제외된다. 스크립트는 `zipalign -c -p 4` 검사를 통과한 뒤
+`aapt2 dump badging` 결과와 SHA-256을 출력한다. 현재 기대값은 패키지
+`app.bean.focus`, `versionName=0.15-beta`, `versionCode=15`, `minSdkVersion=26`,
+`targetSdkVersion=35`다. API 37로 컴파일해도 min/target SDK는 Manifest 값 그대로다.
+산출물을 따로 확인할 때는 저장소 루트에서 다음을 실행한다.
+
+```powershell
+& "$env:BUILD_TOOLS\aapt2.exe" dump badging .\android\BeanFocus\build\windows\aligned.apk
+Get-FileHash -Algorithm SHA256 -LiteralPath .\android\BeanFocus\build\windows\aligned.apk
+```
+
 이전 결과를 재사용하지 않도록 매 실행의 중간 파일을 별도의 `build/windows/run-*`,
 `build/windows-tests/run-*` 폴더에 남긴다. 스크립트는 재귀 삭제를 실행하지 않는다.
 
-동일한 기존 서명키가 저장소 밖에 있고 위 서명 절의 `SIGNING_*` 환경변수 네 개를
-모두 설정한 경우에만 `.\build.ps1 -Sign`으로 서명한다. 새 키를 생성하지 않으며
-암호를 명령 인수에 직접 넣지 않는다. 결과 이름은 Manifest의 버전을 읽어
-`build/windows/BeanFocus-<versionName>.apk`로 정한다. 기본 빌드와 테스트에는 키가 필요 없다.
+### Windows 서명 절차 (키 소유자가 환경변수를 제공할 때만)
+
+이 절차는 별도의 서명 실행을 위한 안내이며 위 무서명 검증에는 사용하지 않았다.
+기존 키 소유자가 저장소 밖의 동일한 원래 키를 준비하고 `SIGNING_KEYSTORE`,
+`SIGNING_KEY_ALIAS`, `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` 네 환경변수를
+안전한 방법으로 PowerShell 프로세스에 주입한다. 비밀값을 명령 기록·문서·소스·로그에
+입력하거나 출력하지 않는다. 도구 환경변수는 위 무서명 예제와 같이 설정한다.
+
+```powershell
+# 키 소유자가 네 환경변수를 제공한 뒤, 저장소 루트에서 명시적으로 실행한다.
+& .\android\BeanFocus\build.ps1 -Sign
+# 실행 후 암호 환경변수를 현재 프로세스에서 제거한다.
+Remove-Item Env:SIGNING_STORE_PASSWORD, Env:SIGNING_KEY_PASSWORD -ErrorAction SilentlyContinue
+```
+
+서명 시에만 Build Tools의 `lib/apksigner.jar`도 필요하다. 암호는 apksigner에
+`env:SIGNING_STORE_PASSWORD`와 `env:SIGNING_KEY_PASSWORD`로 전달한다.
+스크립트는 서명과 `apksigner verify --verbose`를 실행하며 새 키를 생성하거나
+업로드하지 않는다. 결과 이름은 Manifest의 버전을 읽어
+`build/windows/BeanFocus-<versionName>.apk`로 정한다. 업데이트에는 같은 패키지,
+기존 인증서, 설치된 버전보다 높은 versionCode가 필요하다. 서명 명령은
+`release/` 갱신·태그·게시·기기 설치를 수행하지 않는다.
