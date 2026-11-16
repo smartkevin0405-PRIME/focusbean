@@ -34,7 +34,7 @@ public class BrowserNavigationTest {
   AccessibilityNodeInfo root=new AccessibilityNodeInfo().pkg(PKG);
   add(root,new AccessibilityNodeInfo().id(PKG+":id/location_bar_edit_text").text("m.youtube.com").visible(toolbar));
   AccessibilityNodeInfo web=new AccessibilityNodeInfo().cls("android.webkit.WebView").bounds(0,100,700,1400);web.getExtras().putCharSequence("AccessibilityNodeInfo.chromeRole","rootWebArea");
-  if(player){String[] labels={"좋아요","댓글","공유"};for(int i=0;i<3;i++)add(web,new AccessibilityNodeInfo().cls("android.widget.Button").description(labels[i]).bounds(590,800+i*140,690,890+i*140));add(web,new AccessibilityNodeInfo().text("구독").bounds(330,1130,470,1220));}
+  if(player){String[] labels={"좋아요","댓글","공유"};for(int i=0;i<3;i++)add(web,new AccessibilityNodeInfo().cls("android.widget.Button").description(labels[i]).bounds(590,800+i*140,690,890+i*140));add(web,new AccessibilityNodeInfo().text("구독").bounds(330,1130,470,1220));add(web,BrowserHiddenAddressTest.link("https://m.youtube.com/@creator",20,1130,60,1220));}
   add(root,web);return root;
  }
  private static BrowserInspector.Result scanHost(BrowserScanPolicy policy,long now,int window,AccessibilityNodeInfo root){
@@ -71,7 +71,7 @@ public class BrowserNavigationTest {
   ok(!BlockPolicy.sameWindow(PKG,1,PKG,2));ok(!BlockPolicy.sameWindow(PKG,1,"other.app",1));
   p.reset();ok(!p.navigating(1002));ok(AccessibilityNodeInfo.handles==0);
   // Handoff item 2: a click event without a window ID keeps the burst for the real window,
-  // and the toolbar hidden on the Shorts page keeps this window's YouTube context.
+  // and fresh links on the hidden-toolbar Shorts page re-establish YouTube context.
   BrowserScanPolicy q=new BrowserScanPolicy();
   r=scanHost(q,0,4,chromium(true,false));ok(!block(r));ok(q.host()==1);
   q.navigation(100,PKG,-1);ok(q.navigating(600));
@@ -81,9 +81,23 @@ public class BrowserNavigationTest {
   long wait=q.missingRootDelay(450,PKG,4);ok(wait==150);r=scanHost(q,450+wait,4,chromium(false,true));ok(block(r));
   ok(q.missingRootDelay(3200,PKG,4)==-1);
   // A new window starts with an unknown host: hidden toolbar + layout alone never blocks.
-  r=scanHost(q,4000,5,chromium(false,true));ok(r.playerChecked);ok(!block(r));
+  root=BrowserHiddenAddressTest.browser(BrowserHiddenAddressTest.shorts(null),null,false);
+  r=scanHost(q,4000,5,root);ok(r.playerChecked);ok(!block(r));
   // Normal page with hidden toolbar in a YouTube window stays allowed.
   q.reset();scanHost(q,0,4,chromium(true,false));r=scanHost(q,6000,4,chromium(false,false));ok(r.playerChecked);ok(!block(r));
+  // Regression: another site -> YouTube in the SAME window, with no readable toolbar.
+  q.reset();root=BrowserHiddenAddressTest.browser(BrowserHiddenAddressTest.watch(),"example.org/news",true);
+  r=scanHost(q,0,4,root);ok(q.host()==-1);ok(!r.playerChecked);
+  // Scroll/playback alone keeps the negative memory and does not repeatedly walk pages.
+  r=scanHost(q,500,4,chromium(false,true));ok(q.host()==-1);ok(!r.playerChecked);
+  q.navigation(600,PKG,4);ok(q.host()==0);r=scanHost(q,1000,4,chromium(false,true));ok(r.playerChecked);ok(q.host()==1);ok(block(r));
+  // Tab selection with window ID -1 behaves identically; old positive memory also
+  // cannot make a different site's linkless portrait layout into YouTube.
+  q.navigation(1100,PKG,-1);root=BrowserHiddenAddressTest.browser(BrowserHiddenAddressTest.shorts(null),null,false);
+  r=scanHost(q,1500,4,root);ok(r.playerChecked);ok(q.host()==0);ok(!block(r));
+  // Fresh YouTube evidence in an ordinary watch/home page still leaves it usable.
+  root=BrowserHiddenAddressTest.browser(BrowserHiddenAddressTest.watch(),null,false);r=scanHost(q,2000,4,root);ok(q.host()==1);ok(!block(r));
+  q.navigation(2100,PKG,4);r=scanHost(q,2500,4,chromium(false,false));ok(q.host()==0);ok(!block(r));
   ok(AccessibilityNodeInfo.handles==0);
   System.out.println("Browser navigation timeline: "+checks+" checks passed (synthetic nodes/time, not a device test)");
  }

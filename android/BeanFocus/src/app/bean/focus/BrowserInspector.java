@@ -188,5 +188,19 @@ final class BrowserInspector {
    AccessibilityNodeInfo parent=n.getParent();n.recycle();n=parent;
   }}finally{if(n!=null)n.recycle();}return false;
  }
+ /** A real link or native tab selection invalidates the window's remembered host. */
+ static boolean navigation(AccessibilityNodeInfo source){
+  AccessibilityNodeInfo n=source==null?null:AccessibilityNodeInfo.obtain(source);
+  try{for(int depth=0;n!=null&&depth<8;depth++){
+   String target=string(n.getExtras().getCharSequence(TARGET)),role=string(n.getExtras().getCharSequence(ROLE));
+   if(!"video".equals(role)&&!"audio".equals(role)&&(target.regionMatches(true,0,"https://",0,8)||target.regionMatches(true,0,"http://",0,7))&&WebShortsRules.origin(target)!=0)return true;
+   String id=n.getViewIdResourceName();
+   if(id!=null&&id.contains(":id/")){
+    String name=id.substring(id.lastIndexOf('/')+1);
+    if("tab_item".equals(name)||"tab_view".equals(name)||"tab_title".equals(name)||"tab_thumbnail".equals(name)||"tab_grid_card".equals(name)||"tab_strip_tab".equals(name))return true;
+   }
+   AccessibilityNodeInfo parent=n.getParent();n.recycle();n=parent;
+  }}finally{if(n!=null)n.recycle();}return false;
+ }
  private static String string(CharSequence value){return value==null?"":value.toString();}
 }

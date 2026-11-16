@@ -181,12 +181,14 @@ public class FocusService extends AccessibilityService {
    AccessibilityNodeInfo root=activeRoot(p,-1);if(root!=null){try{checkBlockedWindows();}finally{root.recycle();}}return;
   }
   if(!Prefs.shorts(this)&&!blockerProtection(p))return;
+  boolean confirmedNavigation=false;
   if(event.getEventType()==AccessibilityEvent.TYPE_VIEW_CLICKED){
    clickToken++;browserBudget.endNavigation(); // A newer click invalidates the earlier navigation.
    AccessibilityNodeInfo node=event.getSource();if(node!=null)try{
     boolean candidate=catalog.browser(p)||AppCatalog.webHost(p)||UrlRules.isShorts(String.valueOf(node.getExtras().getCharSequence(BrowserInspector.TARGET)));
     if(!candidate)return;
     boolean link=BrowserInspector.clickedShorts(node,false);
+    confirmedNavigation=BrowserInspector.navigation(node);
     // A tab ID is only a hint here. The delayed check must establish the current YouTube page.
     if(link||BrowserInspector.clickedShorts(node,true)){queueClickedShorts(p,event.getWindowId());return;}
    }finally{node.recycle();}
@@ -194,11 +196,12 @@ public class FocusService extends AccessibilityService {
   if(!(catalog.browser(p)||AppCatalog.webHost(p)))return;
   int type=event.getEventType();
   boolean navigation=type==AccessibilityEvent.TYPE_VIEW_CLICKED||type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
+  confirmedNavigation|=type==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED;
   if(type==AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED){
-   AccessibilityNodeInfo source=event.getSource();if(source!=null)try{navigation=BrowserAddress.field(source.getViewIdResourceName());}finally{source.recycle();}
+   AccessibilityNodeInfo source=event.getSource();if(source!=null)try{navigation=BrowserAddress.field(source.getViewIdResourceName());confirmedNavigation=navigation&&!(source.isEditable()&&source.isFocused());}finally{source.recycle();}
   }
   if(navigation){
-   browserBudget.navigation(SystemClock.elapsedRealtime(),p,event.getWindowId());
+   browserBudget.navigation(SystemClock.elapsedRealtime(),p,event.getWindowId(),confirmedNavigation);
   }
   queueBrowserScan(p,event.getWindowId());
  }
