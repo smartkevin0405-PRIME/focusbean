@@ -14,7 +14,7 @@ final class BrowserInspector {
  static final class Result {
   String url="",source="없음",documentUrl="",playerState="",webHint="";
   boolean editing,playerShorts,playerChecked,nativeTruncated,playerTruncated,documentUnavailable,pageYouTube;
-  int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots,blockerSwitch;
+  int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots,exposedWebRoots,blockerSwitch;
   // A document location wins over a stale toolbar regardless of sibling order.
   void document(String raw){String value=BrowserAddress.clean(raw);if(UrlRules.parse(value)!=null&&!documentKnown())documentUrl=value;}
   private boolean documentKnown(){return documentLocation(documentUrl);}
@@ -49,12 +49,11 @@ final class BrowserInspector {
    while(!queue.isEmpty()){
     AccessibilityNodeInfo n=queue.remove();result.nativeNodes++;
     try{
-     if(!n.isVisibleToUser()){if(webRoot(n))result.hiddenWebRoots++;continue;}
+     if(!onScreen(n)){if(webRoot(n))result.hiddenWebRoots++;continue;}
+     countNode(n,result);
      if(webRoot(n)){if(refreshDocument(n,result)&&readDocument(n,result))webRoots.add(AccessibilityNodeInfo.obtain(n));continue;}
      if(BlockerGuard.surface(pkg))blockers.visit(n);
      address(n,result);int children=n.getChildCount();
-     if(!string(n.getExtras().getCharSequence(ROLE)).isEmpty())result.roleNodes++;
-     if("android.view.View".contentEquals(string(n.getClassName())))result.viewNodes++;
      if(children==0){n.getBoundsInScreen(bounds);long size=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());if(size>emptySize){if(emptyArea!=null)emptyArea.recycle();emptyArea=AccessibilityNodeInfo.obtain(n);emptySize=size;}}
      for(int i=0;i<children;i++){
       if(result.nativeNodes+queue.size()>=NATIVE_LIMIT){result.nativeTruncated=true;break;}
@@ -70,7 +69,7 @@ final class BrowserInspector {
     if(found==null)continue;
     try{for(AccessibilityNodeInfo n:found)address(n,result);}finally{for(AccessibilityNodeInfo n:found)if(n!=null)n.recycle();}
    }
-   if(webRoots.isEmpty())result.webHint=probeEmptyArea(emptyArea,result,webRoots);
+   result.webHint=webRoots.isEmpty()?probeEmptyArea(emptyArea,result,webRoots):webSummary(result);
    result.finishDocument();
    // Chromium exposes no page URL on accessibility nodes, and Samsung Internet hides its
    // toolbar while scrolling. With no readable address, check the page only when this
@@ -103,6 +102,14 @@ final class BrowserInspector {
  static boolean onScreen(AccessibilityNodeInfo n){return n.isVisibleToUser()&&!n.getExtras().getBoolean("AccessibilityNodeInfo.offscreen",false);}
  private static boolean documentLocation(String raw){java.net.URI u=UrlRules.parse(raw);return u!=null&&u.getPath()!=null&&!u.getPath().isEmpty();}
  static boolean documentRole(AccessibilityNodeInfo n){return "rootWebArea".equals(string(n.getExtras().getCharSequence(ROLE)));}
+ // Count only nodes actually exposed in the bounded chrome/document-shell walk.
+ // Document roots count before the early return; page bodies need no extra walk.
+ private static void countNode(AccessibilityNodeInfo n,Result result){
+  if(!string(n.getExtras().getCharSequence(ROLE)).isEmpty())result.roleNodes++;
+  if("android.view.View".contentEquals(string(n.getClassName())))result.viewNodes++;
+  if(webRoot(n))result.exposedWebRoots++;
+ }
+ private static String webSummary(Result result){return "웹 영역 진단: Chromium 역할 "+result.roleNodes+" · View "+result.viewNodes+" · 노출 웹 루트 "+result.exposedWebRoots+(result.hiddenWebRoots>0?" · 숨은 웹 루트 "+result.hiddenWebRoots:"");}
  /**
   * No web root was found. Chromium returns no web tree on its first provider request, so a
   * cached copy of the page view can stay empty. Re-read the largest empty view once, and
@@ -113,15 +120,16 @@ final class BrowserInspector {
  // so re-read at most once a minute; the counts are still reported every scan.
  static long probeIntervalNanos=60_000_000_000L;private static long lastProbe=Long.MIN_VALUE/2;
  private static String probeEmptyArea(AccessibilityNodeInfo area,Result result,List<AccessibilityNodeInfo> webRoots){
-  StringBuilder out=new StringBuilder("웹 영역 진단: Chromium 역할 ").append(result.roleNodes).append(" · View ").append(result.viewNodes);
-  if(result.hiddenWebRoots>0)out.append(" · 숨은 웹 루트 ").append(result.hiddenWebRoots);
-  if(area==null)return out.append(" · 빈 영역 없음").toString();
+  StringBuilder out=new StringBuilder();
+  if(area==null)return webSummary(result)+" · 빈 영역 없음";
   out.append(" · 가장 큰 빈 영역 ").append(simpleClass(area.getClassName()));
-  long now=System.nanoTime();if(now-lastProbe<probeIntervalNanos)return out.append(" · 새로고침 대기").toString();lastProbe=now;
-  if(!area.refresh())return out.append(" · 새로고침 실패").toString();
+  long now=System.nanoTime();if(now-lastProbe<probeIntervalNanos)return webSummary(result)+out.append(" · 새로고침 대기");lastProbe=now;
+  boolean role=!string(area.getExtras().getCharSequence(ROLE)).isEmpty(),view="android.view.View".contentEquals(string(area.getClassName()));
+  if(!area.refresh())return webSummary(result)+out.append(" · 새로고침 실패");
+  if(role)result.roleNodes--;if(view)result.viewNodes--;if(onScreen(area))countNode(area,result);
   out.append(" → 새로고침 후 ").append(simpleClass(area.getClassName())).append(" 자식 ").append(area.getChildCount());
   if(webRoot(area)&&onScreen(area)&&readDocument(area,result)){webRoots.add(AccessibilityNodeInfo.obtain(area));out.append(" · 웹 루트 확보");}
-  return out.toString();
+  return webSummary(result)+out;
  }
  private static String simpleClass(CharSequence cls){String s=string(cls);return s.isEmpty()?"(없음)":s.substring(s.lastIndexOf('.')+1);}
  private static boolean refreshDocument(AccessibilityNodeInfo n,Result result){
@@ -146,7 +154,8 @@ final class BrowserInspector {
   try{while(!queue.isEmpty()&&result.documentNodes<DOCUMENT_SHELL_LIMIT){
    AccessibilityNodeInfo n=queue.remove();int depth=depths.remove();result.documentNodes++;
    try{
-    if(!onScreen(n))continue;
+    if(!onScreen(n)){if(depth>0&&webRoot(n))result.hiddenWebRoots++;continue;}
+    if(depth>0)countNode(n,result); // depth zero was counted by the native walk/probe
     if(depth>0&&webRoot(n)){
      if(!refreshDocument(n,result))return false;
      String childUrl=string(n.getExtras().getCharSequence("url"));result.document(childUrl);
