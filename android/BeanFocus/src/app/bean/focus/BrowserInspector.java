@@ -14,7 +14,7 @@ final class BrowserInspector {
  static final class Result {
   String url="",source="없음",documentUrl="",playerState="",webHint="";
   boolean editing,playerShorts,playerChecked,nativeTruncated,playerTruncated,documentUnavailable,pageYouTube;
-  int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots;
+  int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots,blockerSwitch;
   // A document location wins over a stale toolbar regardless of sibling order.
   void document(String raw){String value=BrowserAddress.clean(raw);if(UrlRules.parse(value)!=null&&!documentKnown())documentUrl=value;}
   private boolean documentKnown(){return documentLocation(documentUrl);}
@@ -45,22 +45,24 @@ final class BrowserInspector {
   ArrayDeque<AccessibilityNodeInfo> queue=new ArrayDeque<>();
   List<AccessibilityNodeInfo> webRoots=new ArrayList<>();queue.add(AccessibilityNodeInfo.obtain(root));
   AccessibilityNodeInfo emptyArea=null;long emptySize=0;Rect bounds=new Rect();
-  try{
+  try(BlockerGuard.Collector blockers=new BlockerGuard.Collector()){
    while(!queue.isEmpty()){
     AccessibilityNodeInfo n=queue.remove();result.nativeNodes++;
     try{
      if(!n.isVisibleToUser()){if(webRoot(n))result.hiddenWebRoots++;continue;}
      if(webRoot(n)){if(refreshDocument(n,result)&&readDocument(n,result))webRoots.add(AccessibilityNodeInfo.obtain(n));continue;}
+     if(BlockerGuard.surface(pkg))blockers.visit(n);
      address(n,result);int children=n.getChildCount();
      if(!string(n.getExtras().getCharSequence(ROLE)).isEmpty())result.roleNodes++;
      if("android.view.View".contentEquals(string(n.getClassName())))result.viewNodes++;
      if(children==0){n.getBoundsInScreen(bounds);long size=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());if(size>emptySize){if(emptyArea!=null)emptyArea.recycle();emptyArea=AccessibilityNodeInfo.obtain(n);emptySize=size;}}
      for(int i=0;i<children;i++){
       if(result.nativeNodes+queue.size()>=NATIVE_LIMIT){result.nativeTruncated=true;break;}
-      AccessibilityNodeInfo child=n.getChild(i);if(child!=null)queue.add(child);
+      AccessibilityNodeInfo child=n.getChild(i);if(child!=null)queue.add(child);else result.nativeTruncated=true;
      }
     }finally{n.recycle();}
    }
+   result.blockerSwitch=blockers.state(!result.nativeTruncated);
    // A complete chrome walk already saw every address candidate. Native-ID queries
    // remain a fallback when the bounded walk could have missed a toolbar/editor.
    if(result.nativeTruncated)for(String field:BrowserAddress.fieldsFor(pkg)){
