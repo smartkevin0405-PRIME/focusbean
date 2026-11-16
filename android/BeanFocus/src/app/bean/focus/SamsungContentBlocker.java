@@ -5,6 +5,8 @@ import android.net.Uri;
 import android.os.SystemClock;
 import java.io.*;
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
+import java.nio.file.StandardCopyOption;
 
 /**
  * Samsung Internet Content Blocker API 1.0. The browser reads our filter list from
@@ -16,7 +18,10 @@ final class SamsungContentBlocker {
  // Outbound browser settings action, not an intent-filter for a blocker activity.
  static final String ACTION_SETTING="com.samsung.android.sbrowser.contentBlocker.ACTION_SETTING";
  static final String[] BROWSERS={"com.sec.android.app.sbrowser","com.sec.android.app.sbrowser.beta"};
- private static final String FILE="samsung_shorts_filters.txt";
+ // File preparation never holds the class monitor used by sync/browserChanged/openSettings.
+ private static final Object FILTER_LOCK=new Object();
+ private static final File[] filterFiles=new File[2];
+ private static final byte[][] FILTER_BYTES={ShortsFilterRules.text(false).getBytes(StandardCharsets.UTF_8),ShortsFilterRules.text(true).getBytes(StandardCharsets.UTF_8)};
  private static int sent=-1;
  private static long sentAt;
  private SamsungContentBlocker(){}
@@ -47,11 +52,25 @@ final class SamsungContentBlocker {
   Intent i=new Intent(ACTION_SETTING);i.setPackage(pkg);i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
   try{return c.getPackageManager().resolveActivity(i,PackageManager.MATCH_DEFAULT_ONLY)==null?null:i;}catch(RuntimeException e){return null;}
  }
- static synchronized File write(Context c) throws IOException {
-  File target=new File(c.getFilesDir(),FILE),temp=new File(c.getFilesDir(),FILE+".tmp");
-  try(OutputStream out=new FileOutputStream(temp)){out.write(ShortsFilterRules.text(Prefs.shorts(c)).getBytes(StandardCharsets.UTF_8));}
-  if(!temp.renameTo(target)){target.delete();if(!temp.renameTo(target))throw new IOException("filter list not replaced");}
-  return target;
+ /**
+  * Lazily publishes one immutable file per state per process; ordinary reads never write.
+  * Separate names keep an already-open ON descriptor intact when the next read needs OFF.
+  * A fresh process replaces any old file once, so changed app rules cannot reuse stale bytes.
+  */
+ static File filterFile(Context c) throws IOException {
+  int state=Prefs.shorts(c)?1:0;
+  synchronized(FILTER_LOCK){
+   File target=new File(c.getFilesDir(),"samsung_shorts_filters_"+(state==1?"on":"off")+".txt");
+   File cached=filterFiles[state];
+   if(target.equals(cached)&&cached.isFile())return cached;
+   File temp=new File(target.getPath()+".tmp");
+   try{
+    try(OutputStream out=new FileOutputStream(temp)){out.write(FILTER_BYTES[state]);}
+    Files.move(temp.toPath(),target.toPath(),StandardCopyOption.REPLACE_EXISTING,StandardCopyOption.ATOMIC_MOVE);
+    filterFiles[state]=target;
+    return target;
+   }finally{if(temp.exists())temp.delete();}
+  }
  }
  /** Records only the time Samsung Internet itself last fetched the list. */
  static void served(Context c,String caller){

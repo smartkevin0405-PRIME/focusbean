@@ -44,6 +44,11 @@ try {
         (Source-Files 'tests/fakes/app/bean/focus' @('Prefs', 'AnalyticsDb')) + (Source-Files 'src/app/bean/focus' @('GrowthTracker', 'GrowthRules'))) @('GrowthTrackerTest')
     Run-Suite 'telemetry' ((Source-Files 'tests/fakes/android' @('content/Context', 'os/SystemClock')) +
         @('tests/fakes/app/bean/focus/AnalyticsDb.java', 'src/app/bean/focus/TelemetrySession.java')) @('TelemetrySessionTest')
+    Run-Suite 'content-blocker' ((Source-Files 'tests/content_blocker_fakes/android' @('content/Context', 'content/ContentProvider', 'content/ContentValues', 'content/SharedPreferences',
+        'content/Intent', 'content/pm/PackageManager', 'database/Cursor', 'net/Uri', 'os/ParcelFileDescriptor')) +
+        @('tests/fakes/android/os/SystemClock.java') +
+        (Source-Files 'tests/content_blocker_fakes/app/bean/focus' @('Prefs', 'R')) +
+        (Source-Files 'src/app/bean/focus' @('SamsungContentBlocker', 'ShortsFilterProvider', 'ShortsFilterRules'))) @('SamsungContentBlockerCacheTest')
     Run-Suite 'browser' ((Source-Files 'tests/browser_fakes/android' @('os/Bundle', 'graphics/Rect', 'view/accessibility/AccessibilityNodeInfo')) +
         (Source-Files 'src/app/bean/focus' @('BrowserInspector', 'BrowserPlayerInspector', 'BrowserScanPolicy', 'WebShortsRules', 'BrowserAddress', 'UrlRules',
         'BlockPolicy', 'YouTubeInspector', 'SettingsGuard', 'SettingsNodeCollector', 'DeviceConstants', 'ViewIdSnapshot', 'RecentsInspector', 'BlockerGuard'))) @(

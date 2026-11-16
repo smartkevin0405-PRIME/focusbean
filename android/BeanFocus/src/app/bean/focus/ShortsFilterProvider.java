@@ -17,7 +17,7 @@ public class ShortsFilterProvider extends ContentProvider {
   if(mode==null||!mode.startsWith("r")||mode.indexOf('w')>=0||mode.indexOf('a')>=0||mode.indexOf('t')>=0)throw new FileNotFoundException("read-only filter list");
   Context c=getContext();if(c==null)throw new FileNotFoundException("not ready");
   try{
-   File list=SamsungContentBlocker.write(c);
+   File list=SamsungContentBlocker.filterFile(c);
    String caller=null;try{caller=getCallingPackage();}catch(RuntimeException ignored){}
    SamsungContentBlocker.served(c,caller);
    return ParcelFileDescriptor.open(list,ParcelFileDescriptor.MODE_READ_ONLY);

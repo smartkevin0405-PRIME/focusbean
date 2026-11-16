@@ -14,6 +14,9 @@ java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/te
 java -cp build/test-growth app.bean.focus.GrowthTrackerTest
 java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-telemetry tests/fakes/android/{content/Context,os/SystemClock}.java tests/fakes/app/bean/focus/AnalyticsDb.java src/app/bean/focus/TelemetrySession.java tests/TelemetrySessionTest.java
 java -cp build/test-telemetry app.bean.focus.TelemetrySessionTest
+mkdir -p build/test-content-blocker
+java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-content-blocker tests/content_blocker_fakes/android/{content/Context,content/ContentProvider,content/ContentValues,content/SharedPreferences,content/Intent,content/pm/PackageManager,database/Cursor,net/Uri,os/ParcelFileDescriptor}.java tests/fakes/android/os/SystemClock.java tests/content_blocker_fakes/app/bean/focus/{Prefs,R}.java src/app/bean/focus/{SamsungContentBlocker,ShortsFilterProvider,ShortsFilterRules}.java tests/SamsungContentBlockerCacheTest.java
+java -cp build/test-content-blocker app.bean.focus.SamsungContentBlockerCacheTest
 java -jar "$ECJ_JAR" -nowarn -encoding UTF-8 -source 1.8 -target 1.8 -d build/test-browser tests/browser_fakes/android/{os/Bundle,graphics/Rect,view/accessibility/AccessibilityNodeInfo}.java src/app/bean/focus/{BrowserInspector,BrowserPlayerInspector,BrowserScanPolicy,WebShortsRules,BrowserAddress,UrlRules,BlockPolicy,YouTubeInspector,SettingsGuard,SettingsNodeCollector,DeviceConstants,ViewIdSnapshot,RecentsInspector,BlockerGuard}.java tests/{BlockerGuardTest,BrowserInspectorTest,BrowserPlayerTest,BrowserNavigationTest,BrowserHiddenAddressTest,BrowserEmptyPageTest,YouTubeSettingsTest,SettingsGuardDecideTest}.java
 java -cp build/test-browser app.bean.focus.BrowserInspectorTest
 java -cp build/test-browser app.bean.focus.YouTubeSettingsTest
