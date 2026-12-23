@@ -8,7 +8,7 @@ import xml.etree.ElementTree as ET
 from pathlib import Path
 
 PACKAGE = "app.bean.focus"
-CERTIFICATE = "5e7325b0fbb0af5df2c80c300f0ac8d7e6e1ccd1d23bae0f8b6e2baec4b748f4"
+CERTIFICATE = "25044f3c07c1d2a6212e12f2c405034fc4720079c5f2a115dbd761b4a7234000"
 ANDROID = "{http://schemas.android.com/apk/res/android}"
 
 
