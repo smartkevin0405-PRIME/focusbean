@@ -24,19 +24,23 @@ public class MainActivity extends Activity {
  private TextView petStatus,petSpeech;
  private ProgressBar petProgress;
  private PetView petView;
+ private final PlanCards plan=new PlanCards(this);
  private Switch enabledSwitch,shortsSwitch,strictSwitch,guardSwitch,newAppsSwitch,otherProfilesSwitch;
  private Button gamesButton,startLockButton,unlockButton,cancelUnlockButton,removalButton,cancelRemovalButton;
  private boolean syncing;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,1000);}};
  int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
- @Override public void onCreate(Bundle b){super.onCreate(b); build();}
+ @Override public void onCreate(Bundle b){super.onCreate(b); build();if(b==null)widgetStart(getIntent());}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);widgetStart(i);}
+ /** The widget button lands on the lock tab with the usual duration dialog. */
+ private void widgetStart(Intent i){if(i==null||!FocusWidget.START_LOCK.equals(i.getAction())||(i.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0)return;showTab(TAB_LOCK,false);startLock();}
  @Override public void onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick);}
  @Override public void onPause(){handler.removeCallbacks(tick);super.onPause();}
  @Override public void onDestroy(){handler.removeCallbacksAndMessages(null);super.onDestroy();}
- private TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));return t;}
- private LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(18),dp(12),dp(18),dp(16));GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(20));c.setBackground(bg);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(14);page.addView(c,p);return c;}
- private Button button(LinearLayout c,String s,View.OnClickListener click){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.rgb(36,116,92));b.setOnClickListener(click);c.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));return b;}
+ TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));return t;}
+ LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(18),dp(12),dp(18),dp(16));GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(20));c.setBackground(bg);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(14);page.addView(c,p);return c;}
+ Button button(LinearLayout c,String s,View.OnClickListener click){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.rgb(36,116,92));b.setOnClickListener(click);c.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));return b;}
  private void build(){
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(245,247,243));
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i.consumeSystemWindowInsets();});
@@ -76,6 +80,7 @@ public class MainActivity extends Activity {
   unlockButton=button(c,"조기 해제 요청 · 10분 대기",v->{if(!FocusLock.active(this)){refresh();return;}if(FocusLock.ready(this)){new AlertDialog.Builder(this).setTitle("설정 잠금을 해제할까요?").setMessage("차단은 그대로 켜져 있고, 스위치와 게임 목록을 다시 바꿀 수 있습니다.").setNegativeButton("유지",null).setPositiveButton("설정 잠금 해제",(d,w)->{FocusLock.release(this);FocusService.reload();refresh();}).show();}else if(!FocusLock.requested(this)){FocusLock.request(this);refresh();}});
   cancelUnlockButton=button(c,"해제 요청 취소",v->{FocusLock.cancel(this);refresh();});
   c.addView(text("해제 대기는 앱을 닫거나 화면을 꺼도 진행됩니다. 기다린 뒤 돌아와 해제를 눌러야 합니다. 설정 가드는 화면 인식에 의존하므로 완전한 삭제·해제 방지는 아닙니다. 재부팅 뒤에는 시스템 네트워크 시각을 우선하며, 없으면 기기 시각으로 복원합니다. 재부팅 직후 네트워크 시각이 없거나 서비스가 연결되기 전에는 짧은 보호 공백이 생길 수 있습니다.",12,Color.GRAY));
+  plan.build();
   c=card();c.addView(text("앱 삭제 · 10분 생각할 시간",20,Color.rgb(29,60,49)));removalStatus=text("",15,Color.DKGRAY);c.addView(removalStatus);
   c.addView(text("집중 잠금 중에도 삭제 허용을 요청할 수 있습니다. 10분 뒤 직접 진행하면 집중콩의 삭제·앱 정보 화면을 5분 동안 허용합니다. 허용된 5분 동안 앱 정보에서 강제 중지·삭제·데이터 삭제를 하면 차단도 함께 꺼져요(조기 해제와 같은 비용). 잠금이 끝나면 대기 없이 삭제할 수 있습니다. 재부팅하면 삭제 대기는 다시 요청해야 합니다.",13,Color.DKGRAY));
   removalButton=button(c,"삭제 허용 요청 · 10분 대기",v->removalAction());cancelRemovalButton=button(c,"삭제 허용 요청 취소",v->{RemovalAccess.cancel(this);FocusService.reload();refresh();});
@@ -103,7 +108,7 @@ public class MainActivity extends Activity {
   button(c,"접근성 설정 열기",v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
   button(c,"이 앱의 정보 열기",v->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
   c.addView(text("APK 설치 후 ‘제한된 설정’이 표시되면 앱 정보의 메뉴에서 허용할 수 있는지 확인하세요. 기기 보안 설정이 설치나 권한을 막으면 보안 기능을 해제하지 마세요.",12,Color.GRAY));
-  page.addView(text("0.15 베타 · 삼성 인터넷 쇼츠 차단 보강",12,Color.GRAY));
+  page.addView(text("0.15 베타 · 삼성 인터넷 쇼츠 차단 보강 · 예약 잠금 · 위젯 · 연속 기록",12,Color.GRAY));
   page.addView(text("바로가기 설정을 읽지 못하는 기기에서는 등록 여부를 확실히 알 수 없습니다. 전화·긴급 통화·SystemUI는 차단하지 않습니다. 잠금 중에는 선택한 설정 가드가 적용됩니다. 루팅·유튜브 앱 수정 없이 동작하며 광고·추적 SDK는 없습니다.",12,Color.GRAY));
   int saved=Prefs.get(this).getInt("main_tab",TAB_LOCK);showTab(saved>=0&&saved<TABS.length?saved:TAB_LOCK,false);
  }
@@ -135,7 +140,7 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("삼성 브라우저 차단기 점검").setView(sv).setPositiveButton("복사",(d,w)->{ClipboardManager cb=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(ClipData.newPlainText("삼성 브라우저 점검",done));Toast.makeText(this,"점검 결과를 복사했어요",Toast.LENGTH_SHORT).show();}}).setNegativeButton("닫기",null).show();});
   },"BeanFocus-samsung-check").start();
  }
- private void refresh(){refreshRemoval();SamsungContentBlocker.sync(this);if(samsungStatus!=null)samsungStatus.setText(SamsungContentBlocker.status(this));if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
+ private void refresh(){runSchedule();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);if(samsungStatus!=null)samsungStatus.setText(SamsungContentBlocker.status(this));if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
   if(petStatus!=null){long xp=GrowthTracker.xp(this);int level=GrowthRules.level(xp);String next=level<4?"다음 성장까지 "+(GrowthRules.THRESHOLDS[level+1]-xp)+" XP":"모든 성장 단계 달성 · 연구는 계속!";petStatus.setText("Lv."+(level+1)+" "+GrowthRules.NAMES[level]+"  ·  "+xp+" XP\n"+next);long base=GrowthRules.THRESHOLDS[level];petProgress.setProgress(level==4?1000:(int)Math.min(1000,(xp-base)*1000/(GrowthRules.THRESHOLDS[level+1]-base)));petSpeech.setText(FocusService.connected()&&GrowthTracker.eligible(this)?"“한 번에 한 문제씩. 지금도 조금씩 자라고 있어.”":"“기다리고 있을게. 연결을 켜면 다시 함께 시작하자.”");}
   if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
   String message="설정 잠금 꺼짐 · 차단 설정 변경 가능";
@@ -159,6 +164,8 @@ public class MainActivity extends Activity {
   beginLock(minutes);
  }
  private void beginLock(int minutes){FocusLock.start(this,minutes);FocusService.reload();refresh();}
+ /** The service starts scheduled locks; this covers the time the app is open without it. */
+ private void runSchedule(){int minutes=ScheduleStore.tick(this);if(minutes>0){FocusService.reload();Toast.makeText(this,"예약 집중 잠금 "+minutes+"분 시작",Toast.LENGTH_LONG).show();}}
  private void chooseGames(){
   if(FocusLock.active(this))return;
   PackageManager pm=getPackageManager();Intent q=new Intent(Intent.ACTION_MAIN);q.addCategory(Intent.CATEGORY_LAUNCHER);

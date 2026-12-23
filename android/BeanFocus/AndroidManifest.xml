@@ -18,6 +18,11 @@
     <meta-data android:name="com.samsung.android.sbrowser.contentBlocker.interfaceVersion" android:value="API_1.0"/>
     <provider android:name=".ShortsFilterProvider" android:authorities="app.bean.focus.contentBlocker.contentProvider" android:exported="true"/>
     <activity android:name=".MainActivity" android:exported="true"><intent-filter><action android:name="android.intent.action.MAIN"/><category android:name="android.intent.category.LAUNCHER"/></intent-filter></activity>
+    <!-- Home screen widget; only the system sends it updates. -->
+    <receiver android:name=".FocusWidget" android:exported="false" android:label="집중콩">
+      <intent-filter><action android:name="android.appwidget.action.APPWIDGET_UPDATE"/></intent-filter>
+      <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
+    </receiver>
     <activity android:name=".StudyActivity" android:exported="false" android:configChanges="orientation|screenSize|keyboardHidden"/>
     <activity android:name=".UpdateActivity" android:exported="false"/>
     <provider android:name=".UpdateFileProvider" android:authorities="app.bean.focus.update" android:exported="false" android:grantUriPermissions="true"/>

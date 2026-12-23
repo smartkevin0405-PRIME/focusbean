@@ -291,8 +291,13 @@ public class FocusService extends AccessibilityService {
    else browserState=p+"\n"+r.diagnostic();
   }finally{root.recycle();}
  }
+ private void scheduledLock(){
+  int minutes=ScheduleStore.tick(this);if(minutes<=0)return;reload();
+  Toast.makeText(this,"집중콩 · 예약 집중 잠금 "+minutes+"분 시작"+(ShortcutCheck.check(this).registered?"\n접근성 바로가기를 꺼 주세요":""),Toast.LENGTH_LONG).show();
+ }
  private void sampleExternal(){
   beat=SystemClock.elapsedRealtime();checks++;if(dumpExpires>0&&beat>dumpExpires){dump="";dumpPackage="";dumpExpires=0;}safe("브라우저 목록",()->catalog.refresh());
+  safe("예약 잠금",()->scheduledLock());safe("집중 기록",()->FocusHistory.beat(this));safe("위젯 갱신",()->FocusWidget.refresh(this,false));
   if(beat-reportAt>30000||youtubeState.isEmpty()){youtubeState=AppCatalog.youtubeStatus(this);NetworkTime.now();reportAt=beat;}
   safe("삼성 인터넷 차단 목록",()->SamsungContentBlocker.sync(this));
   if(!awake()){shield.hide();sampleWeb(null);return;}
