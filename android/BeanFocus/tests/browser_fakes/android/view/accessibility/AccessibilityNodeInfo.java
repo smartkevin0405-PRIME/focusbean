@@ -3,7 +3,8 @@ import android.os.Bundle;
 import java.util.*;
 /** Small shared-data / owned-handle fake; detects leaked and recycled node handles. */
 public class AccessibilityNodeInfo {
- private static final class Data {String pkg="com.google.android.youtube";String id,text,description,cls="android.view.View",refreshUrl,refreshCls;List<Data> refreshChildren=new ArrayList<>();boolean visible=true,editable,focused,clickable,checked,refreshable=true;int left,top,right,bottom,childReads,refreshes;Bundle extras=new Bundle();Data parent;List<Data> children=new ArrayList<>();}
+ private static final class Data {String pkg="com.google.android.youtube";String id,text,description,cls="android.view.View",refreshUrl,refreshCls;List<Data> refreshChildren=new ArrayList<>();boolean visible=true,editable,focused,clickable,checked,refreshable=true,actionAccepted=true;Boolean refreshChecked;int left,top,right,bottom,childReads,refreshes,clicks;Bundle extras=new Bundle();Data parent;List<Data> children=new ArrayList<>();}
+ public static final int ACTION_CLICK=16;
  private final Data data;private boolean recycled;public static int handles,queries,childReads,queryNodes;
  public static void resetCounts(){queries=0;childReads=0;queryNodes=0;}
  public int childReads(){check();return data.childReads;}
@@ -14,7 +15,9 @@ public class AccessibilityNodeInfo {
  public AccessibilityNodeInfo id(String v){data.id=v;return this;}public AccessibilityNodeInfo text(String v){data.text=v;return this;}public AccessibilityNodeInfo description(String v){data.description=v;return this;}public AccessibilityNodeInfo cls(String v){data.cls=v;return this;}
  public AccessibilityNodeInfo visible(boolean v){data.visible=v;return this;}public AccessibilityNodeInfo editing(){data.editable=true;data.focused=true;return this;}
  public AccessibilityNodeInfo refreshedUrl(String v){data.refreshUrl=v;return this;}public AccessibilityNodeInfo refreshable(boolean v){data.refreshable=v;return this;}
- public int refreshes(){check();return data.refreshes;}public boolean refresh(){check();data.refreshes++;if(data.refreshUrl!=null)data.extras.putCharSequence("url",data.refreshUrl);if(data.refreshable){if(data.refreshCls!=null)data.cls=data.refreshCls;for(Data c:data.refreshChildren){data.children.add(c);c.parent=data;}data.refreshChildren.clear();}return data.refreshable;}
+ public int refreshes(){check();return data.refreshes;}public boolean refresh(){check();data.refreshes++;if(data.refreshUrl!=null)data.extras.putCharSequence("url",data.refreshUrl);if(data.refreshable){if(data.refreshChecked!=null)data.checked=data.refreshChecked;if(data.refreshCls!=null)data.cls=data.refreshCls;for(Data c:data.refreshChildren){data.children.add(c);c.parent=data;}data.refreshChildren.clear();}return data.refreshable;}
+ public AccessibilityNodeInfo refreshedChecked(boolean v){data.refreshChecked=v;return this;}public AccessibilityNodeInfo actionAccepted(boolean v){data.actionAccepted=v;return this;}
+ public int clicks(){check();return data.clicks;}public boolean performAction(int action){check();if(action!=ACTION_CLICK||!data.actionAccepted)return false;data.clicks++;data.checked=!data.checked;return true;}
  /** Simulates a stale cached view that becomes a Chromium page once re-read. */
  public AccessibilityNodeInfo refreshedClass(String v){data.refreshCls=v;return this;}public AccessibilityNodeInfo refreshedChild(AccessibilityNodeInfo n){data.refreshChildren.add(n.data);return this;}
  public AccessibilityNodeInfo child(AccessibilityNodeInfo n){data.children.add(n.data);n.data.parent=data;return this;}

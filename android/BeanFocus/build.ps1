@@ -1,8 +1,11 @@
-[CmdletBinding()]
+[CmdletBinding(DefaultParameterSetName = 'Unsigned')]
 param(
     [string]$JdkHome = $env:JAVA_HOME,
     [string]$AndroidJar = $env:ANDROID_JAR,
     [string]$BuildTools = $env:BUILD_TOOLS,
+    [Parameter(ParameterSetName = 'Unsigned')]
+    [switch]$UnsignedOnly,
+    [Parameter(ParameterSetName = 'Signed')]
     [switch]$Sign
 )
 
@@ -64,6 +67,8 @@ try {
 
     $unsigned = Join-Path $work 'unsigned.apk'
     Copy-Item -LiteralPath (Join-Path $work 'resources.apk') -Destination $unsigned
+    # Windows PowerShell 5.1 does not load ZipArchiveMode via FileSystem alone.
+    Add-Type -AssemblyName System.IO.Compression
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [IO.Compression.ZipFile]::Open($unsigned, [IO.Compression.ZipArchiveMode]::Update)
     try {
@@ -89,5 +94,6 @@ try {
     } else {
         Write-Output "Unsigned APK: $result (not installable until signed with the original key)."
     }
+    Invoke-Checked $aapt2 @('dump', 'badging', $result)
     Get-FileHash -LiteralPath $result -Algorithm SHA256 | Format-List
 } finally { Pop-Location }
