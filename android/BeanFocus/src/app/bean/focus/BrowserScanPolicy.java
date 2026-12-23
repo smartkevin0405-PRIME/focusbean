@@ -25,8 +25,14 @@ final class BrowserScanPolicy {
  // Only user navigation/window changes arm this short burst. Content updates from
  // playback never extend it. All retries still share the normal scan budget.
  void navigation(long now,String pkg,int windowId){
+  navigation(now,pkg,windowId,true);
+ }
+ // A generic click may warrant retries but is not evidence that the page changed.
+ // Confirmed navigation/tab selection discards both positive and negative old hosts.
+ void navigation(long now,String pkg,int windowId,boolean confirmed){
   if(windowId<0&&owner.equals(pkg))unbound=true;
   else if(!bind(pkg,windowId)){scope(pkg,windowId);unbound=windowId<0;}
+  if(confirmed)host=0;
   navigationUntil=now+NAVIGATION_WINDOW_MS;
  }
  boolean navigating(long now){return navigationUntil>=0&&now<=navigationUntil;}
