@@ -81,7 +81,7 @@ try {
     Copy-Item -LiteralPath $aligned -Destination $result -Force
 
     if ($Sign) {
-        [xml]$manifest = Get-Content -LiteralPath 'AndroidManifest.xml' -Raw
+        [xml]$manifest = Get-Content -LiteralPath 'AndroidManifest.xml' -Raw -Encoding UTF8
         $version = $manifest.manifest.GetAttribute('versionName', 'http://schemas.android.com/apk/res/android')
         if ($version -notmatch '^[0-9A-Za-z.-]+$') { throw 'Unsafe versionName for output filename.' }
         $signed = Join-Path $work "BeanFocus-$version.apk"
