@@ -98,7 +98,7 @@ public class MainActivity extends Activity {
   c.addView(text("삼성 브라우저 30은 화면 내용과 전체 주소를 알려 주지 않습니다. 그래서 유튜브가 열려 있으면 화면 모양을 보고, 쇼츠처럼 보이면 잠깐 가린 뒤 주소창을 열어 확인합니다. 쇼츠면 뒤로 보내고, 확인하지 못하면 가려 둡니다. 집중 잠금이 아닐 때도 적용됩니다.",14,Color.DKGRAY));
   samsungYoutubeStatus=text("",13,Color.rgb(36,116,92));c.addView(samsungYoutubeStatus);
   samsungAllSwitch=new Switch(this);samsungAllSwitch.setText("유튜브 전체 가리기 · 일반 영상도");samsungAllSwitch.setChecked(Prefs.get(this).getBoolean(SamsungYoutube.ALL,false));samsungAllSwitch.setPadding(0,dp(12),0,dp(12));c.addView(samsungAllSwitch);samsungAllSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}SamsungYoutube.setAll(this,on);FocusService.reload();});
-  c.addView(text("쇼츠가 새어 나가면 켜세요. 가려진 화면에서 버튼을 누르면 보던 영상을 집중콩 웹 화면이나 크롬에서 이어 볼 수 있습니다. ‘잠금 중 미지원 브라우저 제한’이 켜져 있으면 집중 잠금 중에는 항상 전체를 가립니다. 화면 확인에는 화면 캡처를 쓰며, 기기 안에서 바로 판단하고 저장하거나 보내지 않습니다. 주소창을 확인하는 1초 안팎에는 화면이 가려집니다.",12,Color.GRAY));
+  c.addView(text("쇼츠가 새어 나가면 켜세요. 가려진 화면에서 버튼을 누르면 보던 영상을 집중콩 웹 화면이나 크롬에서 이어 볼 수 있습니다. ‘잠금 중 미지원 브라우저 제한’이 켜져 있으면 집중 잠금 중에는 유튜브 전체를 가리고, 아래 차단기가 동작 중일 때만 쇼츠만 막습니다. 화면 확인에는 화면 캡처를 쓰며, 기기 안에서 바로 판단하고 저장하거나 보내지 않습니다. 주소창을 확인하는 1초 안팎에는 화면이 가려집니다.",12,Color.GRAY));
   c=card();c.addView(text("삼성 인터넷 쇼츠 차단기",20,Color.rgb(29,60,49)));
   c.addView(text("삼성 인터넷 설정의 광고 차단 기능에서 집중콩을 켜면, 브라우저가 쇼츠 페이지와 쇼츠 재생 요청만 직접 막습니다. 일반 영상·검색·홈·다른 사이트는 막지 않습니다. 화면 인식과 별도로 동작하므로 주소창이 숨겨져도 적용됩니다.",14,Color.DKGRAY));
   c.addView(text(getString(R.string.samsung_blocker_setup),14,Color.DKGRAY));
