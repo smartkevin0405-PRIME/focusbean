@@ -29,7 +29,7 @@ final class PlanCards {
   scheduleEmpty=activity.text("아직 예약이 없어요.",14,Color.DKGRAY);c.addView(scheduleEmpty);
   rows=new LinearLayout(activity);rows.setOrientation(1);c.addView(rows,new LinearLayout.LayoutParams(-1,-2));
   addButton=activity.button(c,"예약 추가",v->edit(null));
-  c.addView(activity.text("정한 시각에 잠금이 자동으로 시작됩니다. 접근성이 연결되어 있어야 하며, 늦게 켜지면 남은 시간만 잠급니다. 조기 해제한 예약은 그날 다시 시작하지 않습니다. 잠금 중에는 예약을 바꿀 수 없습니다.",12,Color.GRAY));
+  c.addView(activity.text("정한 시각에 화면이 꺼져 있어도 잠금이 자동으로 시작됩니다. 접근성이 연결되어 있어야 하며, 늦게 시작되면 남은 시간만 잠급니다. 조기 해제한 예약은 그날 다시 시작하지 않습니다. 잠금 중에는 예약을 바꿀 수 없습니다.",12,Color.GRAY));
  }
 
  void refresh(){
@@ -78,7 +78,7 @@ final class PlanCards {
   Switch enabled=new Switch(activity);enabled.setText("이 예약 켜기");enabled.setChecked(old==null||old.enabled);form.addView(enabled);
   ScrollView scroll=new ScrollView(activity);scroll.addView(form);
   AlertDialog.Builder builder=new AlertDialog.Builder(activity).setTitle(old==null?"예약 추가":"예약 수정").setView(scroll).setNegativeButton("취소",null).setPositiveButton("저장",null);
-  if(old!=null)builder.setNeutralButton("삭제",(d,w)->{ScheduleStore.delete(activity,old.id);refresh();});
+  if(old!=null)builder.setNeutralButton("삭제",(d,w)->{ScheduleStore.delete(activity,old.id);ScheduleAlarm.sync(activity);refresh();});
   AlertDialog dialog=builder.create();
   dialog.setOnShowListener(d->dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
    int mask=0;for(int i=0;i<7;i++)if(days[i].isChecked())mask|=1<<i;
@@ -89,7 +89,7 @@ final class PlanCards {
    ScheduleStore.Saved saved=ScheduleStore.save(activity,entry,LocalDateTime.now());
    if(saved==ScheduleStore.Saved.FROM_NEXT_TIME)Toast.makeText(activity,"이미 지난 시작 시각이라 다음 예약부터 적용돼요",Toast.LENGTH_LONG).show();
    else if(saved==ScheduleStore.Saved.OK&&entry.enabled&&!FocusService.connected())Toast.makeText(activity,"저장했어요. 접근성을 연결해야 자동으로 시작돼요",Toast.LENGTH_LONG).show();
-   dialog.dismiss();refresh();
+   ScheduleAlarm.sync(activity);dialog.dismiss();refresh();
   }));
   dialog.show();
  }

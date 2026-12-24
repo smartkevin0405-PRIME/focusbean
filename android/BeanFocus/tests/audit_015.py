@@ -105,6 +105,23 @@ assert 'ACTION_UPDATE);update.setData(Uri.parse("package:"+c.getPackageName()));
 assert 'SamsungContentBlocker.browserChanged(' in (src / 'FocusService.java').read_text(encoding='utf-8-sig')
 assert 'versionCode="15"' in manifest and 'versionName="0.15-beta"' in manifest
 assert 'QUERY_ALL_PACKAGES' in manifest and 'WRITE_SECURE_SETTINGS' not in manifest
+# Scheduled locks: an exact alarm wakes a sleeping phone, and every beat keeps it on the next due moment.
+beat = body('void sampleExternal(')
+assert 'ScheduleAlarm.start(this)' in beat and 'ScheduleAlarm.sync(this)' in beat
+assert '<receiver android:name=".ScheduleAlarm" android:exported="false"/>' in manifest
+assert 'android.permission.USE_EXACT_ALARM"' in manifest and 'android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"' in manifest
+# The lecture screen survives split screen, folding and dark mode, and reopens its page after a restart.
+android = '{http://schemas.android.com/apk/res/android}'
+study = next(a for a in ET.parse(root / 'AndroidManifest.xml').getroot().iter('activity') if a.get(android + 'name') == '.StudyActivity')
+assert {'orientation', 'screenSize', 'smallestScreenSize', 'screenLayout', 'uiMode'} <= set(study.get(android + 'configChanges').split('|'))
+study_src = (src / 'StudyActivity.java').read_text(encoding='utf-8-sig')
+assert 'UrlRules.resume(' in study_src and 'out.putString("url",web.getUrl())' in study_src
+# A lost accessibility connection shows on the main screen and the widget, not only in the diagnostics.
+assert 'ConnectionNotice.app(' in main_src and 'ConnectionNotice.widget(' in (src / 'FocusWidget.java').read_text(encoding='utf-8-sig')
+assert 'FocusWidget.refresh(this,true)' in body('void cleanup(')
+# Release notes carry the install steps, so they must belong to the version in this source.
+notes = (root.parents[1] / 'release/release-notes.md').read_text(encoding='utf-8-sig')
+assert notes.splitlines()[0] == '집중콩 ' + re.search(r'versionName="([^"]+)"', manifest).group(1)
 for path in src.glob('*.java'):
     assert 'androidx.' not in path.read_text(encoding='utf-8-sig')
 print('0.15 source invariants: passed (navigation routing, missing-root retry, host memory, native YouTube window guards, Samsung content blocker, PiP, settings, persistence, manifest)')

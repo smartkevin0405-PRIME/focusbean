@@ -18,7 +18,7 @@ public class MainActivity extends Activity {
  private static final String[] TABS={"잠금","차단","브라우저","성장","연결"};
  private static final int TAB_LOCK=0,TAB_BLOCK=1,TAB_WEB=2,TAB_GROWTH=3,TAB_LINK=4;
  private final LinearLayout[] pages=new LinearLayout[TABS.length];private final TextView[] tabs=new TextView[TABS.length];
- private LinearLayout page;private ScrollView scroll;private TextView headerStatus;
+ private LinearLayout page;private ScrollView scroll;private TextView headerStatus,connectionNotice;private long offlineSince;
  private TextView status, gameSummary;
  private TextView lockStatus,removalStatus,samsungStatus;
  private TextView petStatus,petSpeech;
@@ -47,6 +47,10 @@ public class MainActivity extends Activity {
   LinearLayout header=new LinearLayout(this);header.setOrientation(1);header.setPadding(dp(22),dp(14),dp(22),dp(4));root.addView(header);
   TextView title=text("집중콩",26,Color.rgb(29,60,49));title.setTypeface(null,Typeface.BOLD);title.setPadding(0,0,0,0);header.addView(title);
   headerStatus=text("강의는 보고, 쇼츠는 멈추고.",14,Color.DKGRAY);headerStatus.setPadding(0,dp(2),0,0);header.addView(headerStatus);
+  connectionNotice=text("",14,Color.rgb(122,62,0));connectionNotice.setPadding(dp(14),dp(10),dp(14),dp(10));connectionNotice.setVisibility(View.GONE);
+  GradientDrawable amber=new GradientDrawable();amber.setColor(Color.rgb(255,236,209));amber.setCornerRadius(dp(14));connectionNotice.setBackground(amber);
+  connectionNotice.setOnClickListener(v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
+  LinearLayout.LayoutParams noticeParams=new LinearLayout.LayoutParams(-1,-2);noticeParams.topMargin=dp(8);header.addView(connectionNotice,noticeParams);
   LinearLayout bar=new LinearLayout(this);bar.setOrientation(0);bar.setPadding(dp(16),dp(8),dp(16),dp(8));root.addView(bar);
   for(int i=0;i<TABS.length;i++){
    int index=i;TextView t=new TextView(this);t.setText(TABS[i]);t.setTextSize(14);t.setGravity(Gravity.CENTER);t.setPadding(0,dp(10),0,dp(10));t.setContentDescription(TABS[i]+" 탭");t.setOnClickListener(v->showTab(index,true));
@@ -140,7 +144,14 @@ public class MainActivity extends Activity {
     new AlertDialog.Builder(this).setTitle("삼성 브라우저 차단기 점검").setView(sv).setPositiveButton("복사",(d,w)->{ClipboardManager cb=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(cb!=null){cb.setPrimaryClip(ClipData.newPlainText("삼성 브라우저 점검",done));Toast.makeText(this,"점검 결과를 복사했어요",Toast.LENGTH_SHORT).show();}}).setNegativeButton("닫기",null).show();});
   },"BeanFocus-samsung-check").start();
  }
- private void refresh(){runSchedule();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);if(samsungStatus!=null)samsungStatus.setText(SamsungContentBlocker.status(this));if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
+ private void refreshConnection(){
+  boolean connected=FocusService.connected();long now=android.os.SystemClock.elapsedRealtime();
+  if(connected)offlineSince=0;else if(offlineSince==0)offlineSince=now;
+  String notice=ConnectionNotice.app(FocusService.needed(this),FocusService.allowed(this),connected,connected?0:now-offlineSince);
+  if(notice.contentEquals(connectionNotice.getText()))return;
+  connectionNotice.setText(notice);connectionNotice.setVisibility(notice.isEmpty()?View.GONE:View.VISIBLE);
+ }
+ private void refresh(){runSchedule();refreshConnection();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);if(samsungStatus!=null)samsungStatus.setText(SamsungContentBlocker.status(this));if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
   if(petStatus!=null){long xp=GrowthTracker.xp(this);int level=GrowthRules.level(xp);String next=level<4?"다음 성장까지 "+(GrowthRules.THRESHOLDS[level+1]-xp)+" XP":"모든 성장 단계 달성 · 연구는 계속!";petStatus.setText("Lv."+(level+1)+" "+GrowthRules.NAMES[level]+"  ·  "+xp+" XP\n"+next);long base=GrowthRules.THRESHOLDS[level];petProgress.setProgress(level==4?1000:(int)Math.min(1000,(xp-base)*1000/(GrowthRules.THRESHOLDS[level+1]-base)));petSpeech.setText(FocusService.connected()&&GrowthTracker.eligible(this)?"“한 번에 한 문제씩. 지금도 조금씩 자라고 있어.”":"“기다리고 있을게. 연결을 켜면 다시 함께 시작하자.”");}
   if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
   String message="설정 잠금 꺼짐 · 차단 설정 변경 가능";
@@ -164,8 +175,8 @@ public class MainActivity extends Activity {
   beginLock(minutes);
  }
  private void beginLock(int minutes){FocusLock.start(this,minutes);FocusService.reload();refresh();}
- /** The service starts scheduled locks; this covers the time the app is open without it. */
- private void runSchedule(){int minutes=ScheduleStore.tick(this);if(minutes>0){FocusService.reload();Toast.makeText(this,"예약 집중 잠금 "+minutes+"분 시작",Toast.LENGTH_LONG).show();}}
+ /** The service and its alarm start scheduled locks; this covers the time the app is open without them. */
+ private void runSchedule(){ScheduleAlarm.start(this);ScheduleAlarm.sync(this);}
  private void chooseGames(){
   if(FocusLock.active(this))return;
   PackageManager pm=getPackageManager();Intent q=new Intent(Intent.ACTION_MAIN);q.addCategory(Intent.CATEGORY_LAUNCHER);

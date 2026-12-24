@@ -39,12 +39,9 @@ jobs:
           with zipfile.ZipFile("BeanFocus-latest.apk") as z:
               assert "AndroidManifest.xml" in z.namelist() and "classes.dex" in z.namelist()
           pathlib.Path("SHA256SUMS").write_text(expected + "  BeanFocus-latest.apk\n")
-          pathlib.Path("release-notes.md").write_text(
-              "집중콩 " + version + "\n\n기존 앱을 삭제하지 말고 업데이트 설치하세요.\n"
-              "브라우저 주소 감지와 검사 비용을 개선하고, 현재 쇼츠 증거가 없을 때의 자동 뒤로 이동을 제거했습니다.\n"
-              "일반 영상은 허용합니다. 삼성 인터넷이 경로와 웹 정보를 제공하지 않는 화면은 여전히 판별이 제한됩니다.\n"
-              "실기기 차단 성공과 접속 속도 개선은 별도 확인이 필요합니다.\n"
-              "Android 설치 확인이 필요합니다. 소스는 저장소에 공개하며 개인 서명키는 공개하지 않습니다.\n")
+          # Written for each version: the install steps change when the signing key does.
+          notes = pathlib.Path("release/release-notes.md").read_text(encoding="utf-8")
+          assert notes.splitlines()[0] == "집중콩 " + version, "release/release-notes.md describes another version"
           with open(os.environ["GITHUB_OUTPUT"], "a") as out:
               out.write("tag=v" + version + "\n")
               out.write("name=" + version + "\n")
@@ -72,7 +69,7 @@ jobs:
               exit 1
             fi
           else
-            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --title "집중콩 $RELEASE_NAME" --notes-file release-notes.md
+            gh release create "$RELEASE_TAG" --target "$GITHUB_SHA" --draft --title "집중콩 $RELEASE_NAME" --notes-file release/release-notes.md
           fi
           gh release upload "$RELEASE_TAG" BeanFocus-latest.apk SHA256SUMS --clobber
           gh release edit "$RELEASE_TAG" --draft=false --latest
