@@ -1,0 +1,11 @@
+[Adblock Plus 2.0]
+! Title: BeanFocus - YouTube Shorts only
+! Homepage: https://github.com/smartkevin0405-PRIME/focusbean
+! Expires: 7 days
+! Blocks Shorts pages, Shorts player requests and Shorts shelves. Normal videos and other sites stay allowed.
+! The same rules as ShortsFilterRules.java, for blocker apps that Samsung Browser accepts.
+||youtube.com/shorts
+||youtube.com/youtubei/v1/reel/
+youtube.com##ytm-reel-shelf-renderer
+youtube.com##ytd-reel-shelf-renderer
+youtube.com##ytm-shorts-lockup-view-model

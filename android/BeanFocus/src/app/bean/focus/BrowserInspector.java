@@ -17,7 +17,9 @@ final class BrowserInspector {
   String url="",source="없음",documentUrl="",playerState="",webHint="";
   boolean editing,playerShorts,playerChecked,nativeTruncated,playerTruncated,documentUnavailable,pageYouTube;
   // pageSeen: a web page tree was read. pageArea: no page tree, but a page-sized empty view is on screen.
-  boolean pageSeen,pageArea;int pagePercent;
+  boolean pageSeen,pageArea,barSeen;int pagePercent; // barSeen: an address field is on screen, whatever it says
+  // The page on screen without the browser's own toolbars; empty when there is no page area.
+  final Rect page=new Rect(),window=new Rect();
   int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots,exposedWebRoots,blockerSwitch;
   // A document location wins over a stale toolbar regardless of sibling order.
   void document(String raw){String value=BrowserAddress.clean(raw);if(UrlRules.parse(value)!=null&&!documentKnown())documentUrl=value;}
@@ -48,8 +50,9 @@ final class BrowserInspector {
   Result result=new Result();if(root==null||pkg==null)return result;
   ArrayDeque<AccessibilityNodeInfo> queue=new ArrayDeque<>();
   List<AccessibilityNodeInfo> webRoots=new ArrayList<>();queue.add(AccessibilityNodeInfo.obtain(root));
-  AccessibilityNodeInfo emptyArea=null;long emptySize=0;Rect bounds=new Rect();
-  root.getBoundsInScreen(bounds);long rootSize=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());
+  AccessibilityNodeInfo emptyArea=null;long emptySize=0;Rect bounds=new Rect(),screen=new Rect();
+  root.getBoundsInScreen(screen);result.window.set(screen);long rootSize=(long)Math.max(0,screen.width())*Math.max(0,screen.height());
+  List<Rect> small=new ArrayList<>();String bar="";boolean samsung=BlockerGuard.surface(pkg);
   try(BlockerGuard.Collector blockers=new BlockerGuard.Collector()){
    while(!queue.isEmpty()){
     AccessibilityNodeInfo n=queue.remove();result.nativeNodes++;
@@ -57,9 +60,10 @@ final class BrowserInspector {
      if(!onScreen(n)){if(webRoot(n))result.hiddenWebRoots++;continue;}
      countNode(n,result);
      if(webRoot(n)){if(refreshDocument(n,result)&&readDocument(n,result))webRoots.add(AccessibilityNodeInfo.obtain(n));continue;}
-     if(BlockerGuard.surface(pkg))blockers.visit(n);
-     address(n,result);int children=n.getChildCount();
-     if(children==0){n.getBoundsInScreen(bounds);long size=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());if(size>emptySize){if(emptyArea!=null)emptyArea.recycle();emptyArea=AccessibilityNodeInfo.obtain(n);emptySize=size;}}
+     if(samsung)blockers.visit(n);
+     address(n,result);int children=n.getChildCount();n.getBoundsInScreen(bounds);
+     if(samsung&&(children==0||n.isClickable())&&PageArea.bar(screen,bounds)){small.add(new Rect(bounds));if(bar.isEmpty()&&!n.isEditable())bar=youtubeHost(n);}
+     if(children==0){long size=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());if(size>emptySize){if(emptyArea!=null)emptyArea.recycle();emptyArea=AccessibilityNodeInfo.obtain(n);emptySize=size;}}
      for(int i=0;i<children;i++){
       if(result.nativeNodes+queue.size()>=NATIVE_LIMIT){result.nativeTruncated=true;break;}
       AccessibilityNodeInfo child=n.getChild(i);if(child!=null)queue.add(child);else result.nativeTruncated=true;
@@ -74,11 +78,14 @@ final class BrowserInspector {
     if(found==null)continue;
     try{for(AccessibilityNodeInfo n:found)address(n,result);}finally{for(AccessibilityNodeInfo n:found)if(n!=null)n.recycle();}
    }
+   // The toolbar was found but not its address field, for example after a browser redesign.
+   if(result.addressHidden()&&!bar.isEmpty())result.offer(bar,"주소창으로 추정한 글자");
    if(webRoots.isEmpty()){
+    if(emptyArea!=null){emptyArea.getBoundsInScreen(bounds);PageArea.between(screen,bounds,small,result.page);}
     result.pagePercent=rootSize<=0?0:(int)Math.min(100,emptySize*100/rootSize);result.pageArea=result.pagePercent>=PAGE_AREA_PERCENT;
     result.webHint=probeEmptyArea(emptyArea,result,webRoots);
    }else result.webHint=webSummary(result);
-   result.pageSeen=!webRoots.isEmpty();if(result.pageSeen)result.pageArea=false;
+   result.pageSeen=!webRoots.isEmpty();if(result.pageSeen)result.pageArea=false;if(!result.pageArea)result.page.set(0,0,0,0);
    result.finishDocument();
    // Chromium exposes no page URL on accessibility nodes, and Samsung Internet hides its
    // toolbar while scrolling. With no readable address, check the page only when this
@@ -182,10 +189,33 @@ final class BrowserInspector {
  }
  private static void address(AccessibilityNodeInfo n,Result r){
   if(n==null||!n.isVisibleToUser()||!BrowserAddress.field(n.getViewIdResourceName()))return;
-  if(n.isEditable()&&n.isFocused()){r.editing=true;return;}
+  r.barSeen|=!customTab(n.getViewIdResourceName());if(n.isEditable()&&n.isFocused()){r.editing=true;return;}
   // Both values and all address candidates compete; domain text cannot hide a full description.
   String id=n.getViewIdResourceName();
   r.offer(string(n.getText()),id+" · text");r.offer(string(n.getContentDescription()),id+" · description");
+ }
+ /** A YouTube site name standing alone in a toolbar, whatever its view ID is called. */
+ private static String youtubeHost(AccessibilityNodeInfo n){
+  for(CharSequence value:new CharSequence[]{n.getText(),n.getContentDescription()}){String s=BrowserAddress.clean(string(value));if(BrowserAddress.known(s)&&UrlRules.isYouTube(s))return s;}
+  return "";
+ }
+ private static boolean customTab(String id){return id!=null&&id.contains("custom_tab");}
+ /** The address bar to press, or null. A custom tab's title is not one: pressing it opens a menu. */
+ static AccessibilityNodeInfo addressBar(AccessibilityNodeInfo root,String pkg){
+  if(root==null)return null;AccessibilityNodeInfo named=null,guessed=null;Rect screen=new Rect(),bounds=new Rect();root.getBoundsInScreen(screen);
+  ArrayDeque<AccessibilityNodeInfo> queue=new ArrayDeque<>();queue.add(AccessibilityNodeInfo.obtain(root));int seen=0;
+  try{while(!queue.isEmpty()&&named==null&&seen<NATIVE_LIMIT){
+   AccessibilityNodeInfo n=queue.remove();seen++;
+   try{
+    if(!onScreen(n)||webRoot(n))continue;String id=n.getViewIdResourceName();
+    if(!customTab(id)){
+     if(BrowserAddress.field(id))named=AccessibilityNodeInfo.obtain(n);
+     else if(guessed==null){n.getBoundsInScreen(bounds);if(PageArea.bar(screen,bounds)&&!youtubeHost(n).isEmpty())guessed=AccessibilityNodeInfo.obtain(n);}
+    }
+    for(int i=0;i<n.getChildCount()&&seen+queue.size()<NATIVE_LIMIT;i++){AccessibilityNodeInfo child=n.getChild(i);if(child!=null)queue.add(child);}
+   }finally{n.recycle();}
+  }}finally{while(!queue.isEmpty())queue.remove().recycle();}
+  if(named!=null&&guessed!=null)guessed.recycle();return named!=null?named:guessed;
  }
  static boolean clickedShorts(AccessibilityNodeInfo source,boolean youtubeContext){
   AccessibilityNodeInfo n=source==null?null:AccessibilityNodeInfo.obtain(source);

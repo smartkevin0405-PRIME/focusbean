@@ -35,8 +35,10 @@ public class StudyActivity extends Activity {
    @Override public void onHideCustomView(){hideFull();}
   });
   go.setOnClickListener(v->navigate());address.setOnEditorActionListener((v,action,event)->{navigate();return true;});
-  web.loadUrl(UrlRules.resume(state==null?null:state.getString("url")));
+  web.loadUrl(UrlRules.resume(state==null?getIntent().getStringExtra("url"):state.getString("url")));
  }
+ /** A video handed over from a browser while this screen is already open. */
+ @Override protected void onNewIntent(android.content.Intent i){super.onNewIntent(i);setIntent(i);String url=i.getStringExtra("url");if(web!=null&&url!=null)web.loadUrl(UrlRules.resume(url));}
  /** Android may end the app in the background, or recreate this screen for a change the manifest does not list. */
  @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(web!=null)out.putString("url",web.getUrl());}
  private boolean reject(String url){

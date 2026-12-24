@@ -122,6 +122,31 @@ assert 'FocusWidget.refresh(this,true)' in body('void cleanup(')
 # Release notes carry the install steps, so they must belong to the version in this source.
 notes = (root.parents[1] / 'release/release-notes.md').read_text(encoding='utf-8-sig')
 assert notes.splitlines()[0] == '집중콩 ' + re.search(r'versionName="([^"]+)"', manifest).group(1)
+# Samsung Browser 30 hides its page: YouTube there is looked at, checked by address, or covered, also outside a lock.
+inspect = body('void inspect(')
+assert 'samsungYoutube.scan(p,root.getWindowId(),result,SamsungYoutube.all(this))' in inspect
+assert inspect.index('samsungYoutube.scan(') < inspect.index('BlockPolicy.uncheckableBrowser(')
+hidden = (src / 'SamsungYoutube.java').read_text(encoding='utf-8-sig')
+assert 'performGlobalAction(' not in hidden and 'service.globalActionFor(' in hidden
+assert 'FocusLock.active(c)&&Prefs.get(c).getBoolean("strict_locked_web",true)&&!SamsungContentBlocker.live(c)' in hidden
+assert 'BrowserAddress.known(result.url)||samsungYoutube.elsewhere(' in inspect  # reading another site with its toolbar scrolled away
+for name in ('void cleanup(', 'void onInterrupt('):
+    assert 'stopYoutube()' in body(name)
+assert 'y.reload()' in body('void reload(') and 'checkYoutubeCover()' in body('void sampleExternal(')
+# Pictures are judged in memory only. Neither they nor the address may be stored, logged or shown.
+shot = (src / 'PageShot.java').read_text(encoding='utf-8-sig')
+assert 'recycle()' in shot and 'try(HardwareBuffer' in shot
+for text in (shot, hidden, (src / 'PageLook.java').read_text(encoding='utf-8-sig'), (src / 'AddressCheck.java').read_text(encoding='utf-8-sig')):
+    assert not re.search(r'compress\(|FileOutputStream|MediaStore|android\.util\.Log|putString\(', text)
+report = re.sub(r'/\*.*?\*/', '', hidden[hidden.index('String status()'):], flags=re.S)
+assert 'address' not in report and 'url' not in report
+access = (root / 'res/xml/accessibility.xml').read_text(encoding='utf-8-sig')
+assert 'android:canTakeScreenshot="true"' in access and 'canPerformGestures' not in access
+assert '화면을 캡처해' in strings['service_description'] and '저장하거나 보내지 않습니다' in strings['service_description']
+# The list for other blocker apps carries exactly the rules this app serves.
+listed = [l for l in (root.parents[1] / 'filters/youtube-shorts.txt').read_text(encoding='utf-8').splitlines() if l and l[0] not in '![']
+served = re.findall(r'"([^"]+)"', rules.split('static final String[] BLOCK=')[1].split(';')[0]) + re.findall(r'"([^"]+)"', rules.split('static final String[] HIDE=')[1].split(';')[0])
+assert listed == served
 for path in src.glob('*.java'):
     assert 'androidx.' not in path.read_text(encoding='utf-8-sig')
 print('0.15 source invariants: passed (navigation routing, missing-root retry, host memory, native YouTube window guards, Samsung content blocker, PiP, settings, persistence, manifest)')

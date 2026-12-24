@@ -13,7 +13,7 @@ import java.util.*;
 public class FocusService extends AccessibilityService {
  private static FocusService current;
  private final Handler handler=new Handler(Looper.getMainLooper());
- private GrowthTracker growth;private TelemetrySession webSession;private AppCatalog catalog;private GameShield shield;
+ private GrowthTracker growth;private TelemetrySession webSession;private AppCatalog catalog;private GameShield shield;private SamsungYoutube samsungYoutube;
  private long beat,lastGame=-2000,lastAction=-2000,reportAt;private int checks,events,blocks,errors,clickToken;
  private final BrowserScanPolicy browserBudget=new BrowserScanPolicy();
  private final BlockerGuard.LockState blockerLock=new BlockerGuard.LockState();
@@ -42,7 +42,7 @@ public class FocusService extends AccessibilityService {
  private RecentClose recentClose=new RecentClose(-RecentClose.COOLDOWN);private final Map<Integer,String> shieldOwners=new HashMap<>();
  private String windowState="아직 창 결정 없음",guardState="아직 가드 판정 없음",globalState="자동 이동 없음";
  private final Map<String,PipDismissTracker> pipAttempts=new HashMap<>();
- private final Runnable windowCheck=()->safe("창 변경 점검",()->checkBlockedWindows());
+ private final Runnable windowCheck=()->safe("창 변경 점검",()->{checkBlockedWindows();checkYoutubeCover();});
  private long lastYoutubeToast=-10000;
  private long lastYouTubeScan=-1000,lastGuard=-2000,dumpUntil,dumpAt,dumpExpires;private String dump="아직 수집한 화면 ID가 없어요",dumpPackage="";
  static boolean requestDump(){if(current==null)return false;current.dumpUntil=SystemClock.elapsedRealtime()+30000;current.dumpAt=0;current.dumpExpires=0;current.dump="";current.dumpPackage="";return true;}
@@ -55,6 +55,7 @@ public class FocusService extends AccessibilityService {
 
  private final BroadcastReceiver packageReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){safe("패키지 변경",()->{if(catalog!=null)catalog.invalidate();if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())&&i.getData()!=null)SamsungContentBlocker.browserChanged(i.getData().getSchemeSpecificPart());if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())&&!i.getBooleanExtra(Intent.EXTRA_REPLACING,false)&&FocusLock.active(FocusService.this)&&i.getData()!=null){String pkg=i.getData().getSchemeSpecificPart();if(pkg!=null){android.content.SharedPreferences p=Prefs.get(FocusService.this);String id=p.getString("lock_id","");if(!id.isEmpty())p.edit().putStringSet("lock_new_pkgs",NewPackageLedger.add(p.getStringSet("lock_new_pkgs",Collections.emptySet()),p.getString("lock_new_pkgs_id",""),id,pkg)).putString("lock_new_pkgs_id",id).apply();}}});}};
  static boolean connected(){return current!=null;}
+ static String youtubeStatus(){return current==null||current.samsungYoutube==null?"접근성을 연결하면 확인을 시작해요.":current.samsungYoutube.status();}
  /** Accessibility is switched on in Android's settings; the service may still be starting or have stopped. */
  static boolean allowed(Context c){String enabled=android.provider.Settings.Secure.getString(c.getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);return enabled!=null&&enabled.contains(c.getPackageName()+"/");}
  /** Blocking or a switched-on schedule depends on this service. */
@@ -68,16 +69,16 @@ public class FocusService extends AccessibilityService {
   String samsung=SamsungContentBlocker.diagnostics(c);
   if(current==null)return (allowed(c)?"접근성 설정은 켜짐 · 서비스 연결은 확인 안 됨. 접근성을 껐다 켜주세요.":"접근성 설정에서 집중콩을 켜주세요.")+"\n"+samsung;
   FocusService s=current;long age=Math.max(0,(SystemClock.elapsedRealtime()-s.beat)/1000);
-  return "서비스 연결됨 · 점검 "+age+"초 전\n마지막 감지: "+s.browserState+"\n설정 가드: "+s.guardState+s.toolState()+"\n이번 잠금 새 앱: "+s.newPackageCount()+"개\n"+NetworkTime.status+"\n"+ScheduleAlarm.diagnostics(c)+"\n"+ShortcutCheck.last+"\n창: "+s.windowState+"\n이동: "+s.globalState+"\n점검 "+s.checks+"회 · 이벤트 "+s.events+"회 · 이동 요청 전달 "+s.blocks+"회\n브라우저 검사 "+s.browserScans+"회 · 웹 보조 검사 "+s.playerScans+"회\n검사 시간 최근/평균/최대 "+s.lastBrowserMs+"/"+(s.browserScans==0?0:s.totalBrowserMs/s.browserScans)+"/"+s.maxBrowserMs+"ms (페이지 로딩 시간 아님)\n"+s.youtubeState+"\n"+samsung+(s.errors>0?"\n복구한 오류 "+s.errors+"회 · "+s.errorState:"");
+  return "서비스 연결됨 · 점검 "+age+"초 전\n마지막 감지: "+s.browserState+"\n설정 가드: "+s.guardState+s.toolState()+"\n이번 잠금 새 앱: "+s.newPackageCount()+"개\n"+NetworkTime.status+"\n"+ScheduleAlarm.diagnostics(c)+"\n"+ShortcutCheck.last+"\n창: "+s.windowState+"\n이동: "+s.globalState+"\n점검 "+s.checks+"회 · 이벤트 "+s.events+"회 · 이동 요청 전달 "+s.blocks+"회\n브라우저 검사 "+s.browserScans+"회 · 웹 보조 검사 "+s.playerScans+"회\n검사 시간 최근/평균/최대 "+s.lastBrowserMs+"/"+(s.browserScans==0?0:s.totalBrowserMs/s.browserScans)+"/"+s.maxBrowserMs+"ms (페이지 로딩 시간 아님)\n"+s.youtubeState+"\n"+(s.samsungYoutube==null?"":s.samsungYoutube.diagnostics()+"\n")+samsung+(s.errors>0?"\n복구한 오류 "+s.errors+"회 · "+s.errorState:"");
  }
  private int newPackageCount(){android.content.SharedPreferences p=Prefs.get(this);String id=p.getString("lock_id","");return FocusLock.active(this)&&!id.isEmpty()&&id.equals(p.getString("lock_new_pkgs_id",""))?p.getStringSet("lock_new_pkgs",Collections.emptySet()).size():0;}
- private void safe(String phase,Runnable work){try{work.run();}catch(RuntimeException e){String failure=phase+" · "+e.getClass().getSimpleName();if(Looper.myLooper()==Looper.getMainLooper()){errors++;errorState=failure;}else handler.post(()->{errors++;errorState=failure;});}}
+ void safe(String phase,Runnable work){try{work.run();}catch(RuntimeException e){String failure=phase+" · "+e.getClass().getSimpleName();if(Looper.myLooper()==Looper.getMainLooper()){errors++;errorState=failure;}else handler.post(()->{errors++;errorState=failure;});}}
  private final Runnable webBeat=new Runnable(){public void run(){try{safe("화면 점검",()->sampleExternal());}finally{if(current==FocusService.this)handler.postDelayed(this,2000);}}};
  private final Runnable growthBeat=new Runnable(){public void run(){try{safe("성장 관측",()->growthTick());}finally{if(current==FocusService.this)handler.postDelayed(this,30000);}}};
- static void reload(){if(current!=null){FocusService s=current;s.safe("설정 반영",()->s.configure());s.clickToken++;s.cancelBrowserScan();s.browserBudget.reset();s.recentClose.cancel();if(s.shield!=null)s.safe("가림 해제",()->s.shield.hide());if(s.growth!=null)s.safe("성장 관측",()->s.growthTick());s.handler.post(()->s.safe("설정 후 점검",()->s.sampleExternal()));}}
+ static void reload(){if(current!=null){FocusService s=current;s.safe("설정 반영",()->s.configure());s.clickToken++;s.cancelBrowserScan();s.browserBudget.reset();s.recentClose.cancel();if(s.shield!=null)s.safe("가림 해제",()->s.shield.hide());SamsungYoutube y=s.samsungYoutube;if(y!=null)s.safe("유튜브 가림 설정",()->y.reload());if(s.growth!=null)s.safe("성장 관측",()->s.growthTick());s.handler.post(()->s.safe("설정 후 점검",()->s.sampleExternal()));}}
  @Override public void onServiceConnected(){safe("서비스 준비",()->connectService());}
  private void connectService(){
-  current=this;ShortcutCheck.last=Prefs.get(this).getString("shortcut_last_result",ShortcutCheck.last);beat=SystemClock.elapsedRealtime();recordThread=new HandlerThread("BeanFocus-records");recordThread.start();recordHandler=new Handler(recordThread.getLooper());catalog=new AppCatalog(this);shield=new GameShield(this,()->{boolean[] result={false};safe("최근 앱 버튼",()->result[0]=requestRecentClose());return result[0];});
+  current=this;ShortcutCheck.last=Prefs.get(this).getString("shortcut_last_result",ShortcutCheck.last);beat=SystemClock.elapsedRealtime();recordThread=new HandlerThread("BeanFocus-records");recordThread.start();recordHandler=new Handler(recordThread.getLooper());catalog=new AppCatalog(this);shield=new GameShield(this,()->{boolean[] result={false};safe("최근 앱 버튼",()->result[0]=requestRecentClose());return result[0];});samsungYoutube=new SamsungYoutube(this,handler,recordHandler);
   int boot=android.provider.Settings.Global.getInt(getContentResolver(),android.provider.Settings.Global.BOOT_COUNT,-1);long previous=Prefs.get(this).getInt("recents_close_boot",-2)==boot?Prefs.get(this).getLong("recents_close_last",-RecentClose.COOLDOWN):-RecentClose.COOLDOWN;
   recentClose=new RecentClose(previous<=SystemClock.elapsedRealtime()?previous:-RecentClose.COOLDOWN);
   safe("접근성 설정",()->configure());safe("사용 기록 준비",()->{growth=new GrowthTracker(this);webSession=new TelemetrySession(this,"external");});
@@ -236,7 +237,7 @@ public class FocusService extends AccessibilityService {
   }finally{lastBrowserMs=SystemClock.elapsedRealtime()-started;totalBrowserMs+=lastBrowserMs;maxBrowserMs=Math.max(maxBrowserMs,lastBrowserMs);browserScans++;}
  }
  private String packageOf(AccessibilityNodeInfo n){return n.getPackageName()==null?"":n.getPackageName().toString();}
- private AccessibilityNodeInfo activeRoot(String expected,int window){
+ AccessibilityNodeInfo activeRoot(String expected,int window){
   AccessibilityNodeInfo root=getRootInActiveWindow();if(root!=null){if((window<0?expected.equals(packageOf(root)):BlockPolicy.sameWindow(expected,window,packageOf(root),root.getWindowId())))return root;root.recycle();}
   List<AccessibilityWindowInfo> windows=getWindows();
   try{for(AccessibilityWindowInfo w:windows){
@@ -251,10 +252,12 @@ public class FocusService extends AccessibilityService {
   cancelBrowserScan();BrowserInspector.Result result=readBrowser(root,p,false);browserState=p+"\n"+result.diagnostic();
   if(protectBlocker&&guard(root,p,result.blockerSwitch))return;
   if(result.editing)browserBudget.endNavigation();
+  // Samsung Browser hides its page: YouTube there is checked by picture and address, or covered.
+  if(BlockerGuard.surface(p)&&Prefs.shorts(this)&&!result.pageSeen&&samsungYoutube.scan(p,root.getWindowId(),result,SamsungYoutube.all(this))){sampleWeb(null);return;}
   if(Prefs.shorts(this)&&!result.editing){
    if(BlockPolicy.browserShorts(result.url,result.editing,result.playerShorts,result.confirmedHome()))backFromShorts(p,root.getWindowId());
    else if(BlockPolicy.unknownBrowser(true,FocusLock.active(this),strict(),catalog.browser(p),Prefs.browser(p),AppCatalog.webHost(p)))restrict(p,"잠금 중 미지원 브라우저 · 내장 웹 화면을 사용하세요");
-   else if(BlockPolicy.uncheckableBrowser(FocusLock.active(this),strict(),BlockerGuard.surface(p),SamsungContentBlocker.live(this),result.pageSeen,result.pageArea,BrowserAddress.known(result.url),UrlRules.isYouTube(result.url)))restrict(p,"잠금 중 삼성 브라우저는 쇼츠를 확인할 수 없어요 · 크롬이나 내장 웹 화면을 사용하세요");
+   else if(BlockPolicy.uncheckableBrowser(FocusLock.active(this),strict(),BlockerGuard.surface(p),SamsungContentBlocker.live(this),result.pageSeen,result.pageArea,BrowserAddress.known(result.url)||samsungYoutube.elsewhere(root.getWindowId()),UrlRules.isYouTube(result.url)))restrict(p,"잠금 중 삼성 브라우저는 쇼츠를 확인할 수 없어요 · 크롬이나 내장 웹 화면을 사용하세요");
 
   }
   // Event scans also sample the coarse classification. Otherwise a busy event stream
@@ -263,7 +266,7 @@ public class FocusService extends AccessibilityService {
   if(browserBudget.retryDelay(SystemClock.elapsedRealtime(),p,root.getWindowId())>=0)queueBrowserScan(p,root.getWindowId());
  }
  boolean userGlobalAction(int action){boolean[] result={false};safe("사용자 이동 버튼",()->{result[0]=performGlobalAction(action);if(result[0])blocks++;});return result[0];}
- private boolean globalActionFor(int action,String expectedPkg,int expectedWindow){
+ boolean globalActionFor(int action,String expectedPkg,int expectedWindow){
   AccessibilityNodeInfo front=getRootInActiveWindow();if(front==null){globalState="활성 창 확인 불가 · 자동 이동 생략";return false;}
   try{String active=packageOf(front);if(!WindowPolicy.globalAllowed(active,expectedPkg)||(expectedWindow>=0&&front.getWindowId()!=expectedWindow)){globalState="대상/활성 창 불일치 또는 보호 화면 · 자동 이동 생략";return false;}}finally{front.recycle();}
   AccessibilityNodeInfo expected=activeRoot(expectedPkg,expectedWindow);if(expected==null)return false;try{
@@ -273,7 +276,7 @@ public class FocusService extends AccessibilityService {
   boolean delivered=performGlobalAction(action);if(delivered)blocks++;globalState=expectedPkg+" · "+(action==GLOBAL_ACTION_HOME?"HOME":"BACK")+" 요청 "+(delivered?"전달":"실패");return delivered;
  }
  private boolean globalActionFor(int action,String expectedPkg){return globalActionFor(action,expectedPkg,-1);}
- private void record(String kind,String p){long wall=System.currentTimeMillis();writeRecord("차단 기록",()->AnalyticsDb.get(this).blockAt(kind,p,wall));}
+ void record(String kind,String p){long wall=System.currentTimeMillis();writeRecord("차단 기록",()->AnalyticsDb.get(this).blockAt(kind,p,wall));}
  private void blockApp(String p){long now=SystemClock.elapsedRealtime();if(YouTubeInspector.isPackage(p)&&FocusLock.active(this)&&now-lastYoutubeToast>=10000){lastYoutubeToast=now;Toast.makeText(this,DeviceConstants.YT_NOTICE,Toast.LENGTH_SHORT).show();}if(recentClose.suppressHome(now,p))return;if(p.equals(lastGamePackage)&&now-lastGame<1000)return;lastGame=now;lastGamePackage=p;boolean delivered=globalActionFor(GLOBAL_ACTION_HOME,p);browserState="차단 앱 감지 · 홈 이동 요청 "+(delivered?"전달됨":"실패");record(YouTubeInspector.isPackage(p)?"youtube_app":"game",p);handler.postDelayed(()->safe("게임 창 점검",()->checkBlockedWindows()),300);}
  private void restrict(String p,String reason){long now=SystemClock.elapsedRealtime();if(now-lastAction<1200)return;lastAction=now;boolean delivered=globalActionFor(GLOBAL_ACTION_HOME,p);browserState=reason+" · 홈 요청 "+(delivered?"전달됨":"실패");Toast.makeText(this,"집중콩 · "+reason,Toast.LENGTH_SHORT).show();}
  private void backFromShorts(String p,int window){
@@ -309,7 +312,16 @@ public class FocusService extends AccessibilityService {
    else if(catalog.browser(p)||AppCatalog.webHost(p)){inspect(root,p,true);sampled=true;}
   }finally{root.recycle();}
   safe("팝업 게임 점검",()->checkBlockedWindows());
-  if(root==null)recentClose.cancel();if(!sampled)sampleWeb(null);
+  if(root==null)recentClose.cancel();if(!sampled)sampleWeb(null);checkYoutubeCover();
+ }
+ /** The cover belongs to one browser window and goes when that window does. */
+ private void checkYoutubeCover(){
+  SamsungYoutube y=samsungYoutube;if(y==null||y.idle())return;
+  if(!Prefs.shorts(this)||!awake()){y.stop();return;}
+  AccessibilityNodeInfo active=getRootInActiveWindow();String front="";if(active!=null)try{front=packageOf(active);}finally{active.recycle();}
+  boolean visible=false;List<AccessibilityWindowInfo> windows=getWindows();
+  try{for(AccessibilityWindowInfo w:windows)visible|=w.getId()==y.window();}finally{for(AccessibilityWindowInfo w:windows)w.recycle();}
+  y.front(front,visible);
  }
  private void checkBlockedWindows(){
   if(shield==null)return;if(!Prefs.enabled(this)||!awake()){shield.hide();shieldOwners.clear();recentClose.cancel();pipAttempts.clear();return;}
@@ -337,8 +349,9 @@ public class FocusService extends AccessibilityService {
   if(!activeBlockedPkg.isEmpty())blockApp(activeBlockedPkg);
  }
 
- @Override public void onInterrupt(){clickToken++;cancelBrowserScan();browserBudget.reset();stopWeb();if(shield!=null)safe("가림 해제",()->shield.hide());}
- private void cleanup(){recentClose.cancel();shieldOwners.clear();dump="";dumpPackage="";dumpExpires=0;dumpUntil=0;handler.removeCallbacksAndMessages(null);clickToken++;if(shield!=null)safe("가림 해제",()->shield.hide());GrowthTracker oldGrowth=growth;TelemetrySession oldSession=webSession;writeRecord("관측 정리",()->{if(oldGrowth!=null)oldGrowth.stop();if(oldSession!=null)oldSession.stop();});if(recordThread!=null){recordThread.quitSafely();recordThread=null;recordHandler=null;}if(receiverRegistered){safe("앱 감지 해제",()->unregisterReceiver(packageReceiver));receiverRegistered=false;}if(current==this)current=null;safe("위젯 갱신",()->FocusWidget.refresh(this,true));}
+ private void stopYoutube(){SamsungYoutube y=samsungYoutube;if(y!=null)safe("유튜브 가림 해제",()->y.stop());}
+ @Override public void onInterrupt(){clickToken++;cancelBrowserScan();browserBudget.reset();stopWeb();stopYoutube();if(shield!=null)safe("가림 해제",()->shield.hide());}
+ private void cleanup(){stopYoutube();samsungYoutube=null;recentClose.cancel();shieldOwners.clear();dump="";dumpPackage="";dumpExpires=0;dumpUntil=0;handler.removeCallbacksAndMessages(null);clickToken++;if(shield!=null)safe("가림 해제",()->shield.hide());GrowthTracker oldGrowth=growth;TelemetrySession oldSession=webSession;writeRecord("관측 정리",()->{if(oldGrowth!=null)oldGrowth.stop();if(oldSession!=null)oldSession.stop();});if(recordThread!=null){recordThread.quitSafely();recordThread=null;recordHandler=null;}if(receiverRegistered){safe("앱 감지 해제",()->unregisterReceiver(packageReceiver));receiverRegistered=false;}if(current==this)current=null;safe("위젯 갱신",()->FocusWidget.refresh(this,true));}
  @Override public boolean onUnbind(Intent i){cleanup();return super.onUnbind(i);}
  @Override public void onDestroy(){cleanup();super.onDestroy();}
 }
