@@ -29,13 +29,15 @@ public class FocusWidget extends AppWidgetProvider {
   int[] ids=manager.getAppWidgetIds(new ComponentName(c,FocusWidget.class));if(ids.length==0){shown="";return;}
   TreeMap<LocalDate,GoalRules.Day> days=FocusHistory.days(c);LocalDate today=LocalDate.now();
   GoalRules.Day day=days.get(today);long minutes=day==null?0:day.ms/60000;int goal=FocusHistory.goal(c),streak=GoalRules.streak(days,today);
-  String state=today+"|"+minutes+"|"+goal+"|"+streak+"|"+locked+"|"+(locked?Prefs.get(c).getString("lock_id",""):"")+"|"+GrowthTracker.xp(c)+"|"+Prefs.get(c).getInt("pet_style",0)+"|"+Arrays.toString(ids);
+  String notice=ConnectionNotice.widget(FocusService.needed(c),FocusService.allowed(c));
+  String state=notice+"|"+today+"|"+minutes+"|"+goal+"|"+streak+"|"+locked+"|"+(locked?Prefs.get(c).getString("lock_id",""):"")+"|"+GrowthTracker.xp(c)+"|"+Prefs.get(c).getInt("pet_style",0)+"|"+Arrays.toString(ids);
   if(state.equals(shown))return;shown=state;
   RemoteViews views=new RemoteViews(c.getPackageName(),R.layout.widget_focus);
   views.setImageViewBitmap(R.id.widget_pet,pet(c));
   views.setTextViewText(R.id.widget_today,"오늘 "+minutes+" / "+goal+"분");
   views.setProgressBar(R.id.widget_progress,goal,(int)Math.min(goal,minutes),false);
-  views.setTextViewText(R.id.widget_streak,streak>0?"연속 "+streak+"일 달성 중":"오늘 목표부터 시작해요");
+  views.setTextViewText(R.id.widget_streak,!notice.isEmpty()?notice:streak>0?"연속 "+streak+"일 달성 중":"오늘 목표부터 시작해요");
+  views.setTextColor(R.id.widget_streak,notice.isEmpty()?0xFF555555:0xFFB3261E);
   views.setViewVisibility(R.id.widget_start,locked?View.GONE:View.VISIBLE);
   views.setViewVisibility(R.id.widget_timer,locked?View.VISIBLE:View.GONE);
   if(locked){views.setChronometer(R.id.widget_timer,SystemClock.elapsedRealtime()+FocusLock.remaining(c),"잠금 중 · %s",true);views.setChronometerCountDown(R.id.widget_timer,true);}

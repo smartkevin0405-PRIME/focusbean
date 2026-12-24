@@ -51,7 +51,7 @@ final class ScheduleRules {
    LocalDateTime start=date.atStartOfDay().plusMinutes(e.start),end=start.plusMinutes(e.duration);
    if(now.isBefore(start)||!now.isBefore(end))continue;
    long seconds=Duration.between(now,end).getSeconds();
-   out.add(new Due(e.id+"@"+date,(int)Math.max(1,Math.min(e.duration,(seconds+59)/60))));
+   out.add(new Due(key(e,date),(int)Math.max(1,Math.min(e.duration,(seconds+59)/60))));
   }
   return out;
  }
@@ -60,6 +60,27 @@ final class ScheduleRules {
  static Due due(List<Entry> entries,LocalDateTime now,Set<String> used){
   Due best=null;
   for(Entry e:entries)for(Due d:open(e,now))if(!used.contains(d.key)&&(best==null||d.minutes>best.minutes))best=d;
+  return best;
+ }
+
+ private static String key(Entry e,LocalDate date){return e.id+"@"+date;}
+
+ /**
+  * When the phone must be awake next: an unused window opens, or the running lock ends inside one.
+  * lockEnd is null outside a lock. Null when nothing is due within a week. A window that is already
+  * open without a lock is skipped, because whoever asks has just tried to start it.
+  */
+ static LocalDateTime wake(List<Entry> entries,LocalDateTime now,LocalDateTime lockEnd,Set<String> used){
+  LocalDateTime best=null;
+  for(Entry e:entries){
+   if(!e.enabled||!e.valid())continue;
+   for(int day=-1;day<=7;day++){
+    LocalDate date=now.toLocalDate().plusDays(day);if(!e.on(date.getDayOfWeek())||used.contains(key(e,date)))continue;
+    LocalDateTime start=date.atStartOfDay().plusMinutes(e.start),end=start.plusMinutes(e.duration);
+    LocalDateTime at=lockEnd!=null&&lockEnd.isAfter(start)?lockEnd:start;
+    if(at.isAfter(now)&&at.isBefore(end)&&(best==null||at.isBefore(best)))best=at;
+   }
+  }
   return best;
  }
 

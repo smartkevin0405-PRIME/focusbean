@@ -49,4 +49,14 @@ final class ScheduleStore {
   for(ScheduleRules.Entry e:entries)for(ScheduleRules.Due d:ScheduleRules.open(e,now))used.add(d.key);
   Prefs.get(c).edit().putStringSet("schedule_used",used).apply();return due.minutes;
  }
+
+ /** Wall-clock milliseconds at which the phone must be awake for a schedule, or -1. */
+ static long wakeAt(Context c){return wakeAt(c,LocalDateTime.now(),ZoneId.systemDefault());}
+ static long wakeAt(Context c,LocalDateTime now,ZoneId zone){
+  List<ScheduleRules.Entry> entries=load(c);if(entries.isEmpty())return -1;
+  // A lock counts elapsed time and the alarm wall-clock time, so ask for one second after its end.
+  long left=FocusLock.remaining(c);LocalDateTime lockEnd=left>0?now.plus(Duration.ofMillis(left+1000)):null;
+  LocalDateTime at=ScheduleRules.wake(entries,now,lockEnd,used(c));
+  return at==null?-1:at.atZone(zone).toInstant().toEpochMilli();
+ }
 }

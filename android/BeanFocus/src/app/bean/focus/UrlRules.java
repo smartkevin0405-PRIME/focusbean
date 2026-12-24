@@ -3,6 +3,7 @@ import java.net.URI;
 import java.util.Locale;
 
 public final class UrlRules {
+ static final String HOME="https://m.youtube.com/";
  private UrlRules() {}
  public static URI parse(String raw) {
   try {
@@ -18,6 +19,11 @@ public final class UrlRules {
   URI u=parse(raw); if(u==null)return false;
   String h=u.getHost().toLowerCase(Locale.ROOT);
   return h.equals("youtube.com") || h.endsWith(".youtube.com") || h.equals("youtu.be");
+ }
+ /** Page to open when Android recreates the web screen: the last one if that screen allows it, else home. */
+ static String resume(String saved) {
+  URI u=parse(saved);
+  return u!=null && "https".equalsIgnoreCase(u.getScheme()) && isYouTube(saved) && !isShorts(saved) ? saved : HOME;
  }
  public static boolean isShorts(String raw) {
   URI u=parse(raw); if(u==null || !isYouTube(raw))return false;

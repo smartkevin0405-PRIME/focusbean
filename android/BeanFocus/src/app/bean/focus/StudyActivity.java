@@ -35,8 +35,10 @@ public class StudyActivity extends Activity {
    @Override public void onHideCustomView(){hideFull();}
   });
   go.setOnClickListener(v->navigate());address.setOnEditorActionListener((v,action,event)->{navigate();return true;});
-  web.loadUrl("https://m.youtube.com/");
+  web.loadUrl(UrlRules.resume(state==null?null:state.getString("url")));
  }
+ /** Android may end the app in the background, or recreate this screen for a change the manifest does not list. */
+ @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);if(web!=null)out.putString("url",web.getUrl());}
  private boolean reject(String url){
   if(guardEnabled&&UrlRules.isShorts(url)){AnalyticsDb.get(this).block("shorts","internal");Toast.makeText(this,"쇼츠는 차단했어요",Toast.LENGTH_SHORT).show();return true;}
   URI u=UrlRules.parse(url);if(u==null||!"https".equalsIgnoreCase(u.getScheme())||!UrlRules.isYouTube(url)){Toast.makeText(this,"이 화면에서는 HTTPS 유튜브 링크만 열 수 있어요",Toast.LENGTH_SHORT).show();return true;}return false;
@@ -45,7 +47,7 @@ public class StudyActivity extends Activity {
   if(UrlRules.isYouTube(s)){url=UrlRules.parse(s).toString();}else if(s.contains("://")||s.startsWith("www.")){Toast.makeText(this,"유튜브 주소를 입력하세요",Toast.LENGTH_SHORT).show();return;}else{try{url="https://m.youtube.com/results?search_query="+java.net.URLEncoder.encode(s,"UTF-8");}catch(Exception e){return;}}
   if(!reject(url)){web.loadUrl(url);((android.view.inputmethod.InputMethodManager)getSystemService(INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(address.getWindowToken(),0);address.clearFocus();web.requestFocus();}
  }
- private void inspect(String url){if(url==null)return;if(guardEnabled&&UrlRules.isShorts(url)){AnalyticsDb.get(this).block("shorts","internal");web.stopLoading();web.loadUrl("https://m.youtube.com/");return;}if(!address.hasFocus())address.setText(url);if(guardEnabled&&UrlRules.isYouTube(url))web.evaluateJavascript(guard,null);}
+ private void inspect(String url){if(url==null)return;if(guardEnabled&&UrlRules.isShorts(url)){AnalyticsDb.get(this).block("shorts","internal");web.stopLoading();web.loadUrl(UrlRules.HOME);return;}if(!address.hasFocus())address.setText(url);if(guardEnabled&&UrlRules.isYouTube(url))web.evaluateJavascript(guard,null);}
  private void hideFull(){if(full==null)return;((ViewGroup)full.getParent()).removeView(full);full=null;web.setVisibility(View.VISIBLE);if(fullCallback!=null){fullCallback.onCustomViewHidden();fullCallback=null;}}
  private void back(){if(full!=null)hideFull();else if(web.canGoBack())web.goBack();else finish();}
  @Override public void onBackPressed(){back();}
