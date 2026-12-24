@@ -8,7 +8,7 @@ package app.bean.focus;
  */
 final class AddressCheck {
  // A busy phone can take a second to act on BACK. Asking again too early would leave the page.
- static final long STEP=80,OPEN_LIMIT=1500,TEXT_LIMIT=600,CLOSE_LIMIT=1500;
+ static final long STEP=80,OPEN_LIMIT=2500,TEXT_LIMIT=600,CLOSE_LIMIT=1500;
  static final int CLOSE_TRIES=2;
  interface Browser {
   long now();
