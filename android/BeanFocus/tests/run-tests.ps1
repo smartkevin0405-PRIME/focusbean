@@ -34,8 +34,8 @@ function Run-Suite([string]$Name, [string[]]$Sources, [string[]]$Tests) {
 Push-Location $projectRoot
 try {
     Run-Suite 'pure' (Source-Files 'src/app/bean/focus' @('UrlRules', 'BrowserAddress', 'BrowserScanPolicy', 'BlockPolicy', 'DeviceConstants',
-        'UpdateRules', 'WindowPolicy', 'PipDismissTracker', 'RecentClose', 'InstallTimePolicy', 'TimerRules', 'GrowthRules', 'XpMath', 'ShortsFilterRules', 'ApkStrings', 'ScheduleRules', 'GoalRules', 'ConnectionNotice')) @(
-        'UrlRulesTest', 'BrowserAddressTest', 'BrowserScanPolicyTest', 'BlockPolicyTest', 'WindowPolicyTest', 'UpdateRulesTest', 'RecentCloseTest', 'TimerRulesTest', 'GrowthRulesTest', 'XpMathTest', 'ShortsFilterRulesTest', 'ApkStringsTest', 'SamsungContentBlockerManifestTest', 'ScheduleRulesTest', 'GoalRulesTest', 'ConnectionNoticeTest')
+        'UpdateRules', 'WindowPolicy', 'PipDismissTracker', 'RecentClose', 'InstallTimePolicy', 'TimerRules', 'GrowthRules', 'XpMath', 'ShortsFilterRules', 'ApkStrings', 'ScheduleRules', 'GoalRules', 'ConnectionNotice', 'PageLook', 'YoutubeGuard', 'AddressCheck')) @(
+        'UrlRulesTest', 'BrowserAddressTest', 'BrowserScanPolicyTest', 'BlockPolicyTest', 'WindowPolicyTest', 'UpdateRulesTest', 'RecentCloseTest', 'TimerRulesTest', 'GrowthRulesTest', 'XpMathTest', 'ShortsFilterRulesTest', 'ApkStringsTest', 'SamsungContentBlockerManifestTest', 'ScheduleRulesTest', 'GoalRulesTest', 'ConnectionNoticeTest', 'PageLookTest', 'YoutubeGuardTest', 'AddressCheckTest')
     Run-Suite 'state' ((Source-Files 'tests/fakes/android' @('content/Context', 'content/SharedPreferences', 'os/SystemClock', 'os/Build', 'provider/Settings')) +
         @('tests/fakes/app/bean/focus/Prefs.java') + (Source-Files 'src/app/bean/focus' @('FocusLock', 'TimerRules', 'NetworkTime', 'RemovalAccess',
         'BlockPolicy', 'BrowserAddress', 'UrlRules', 'DeviceConstants', 'NewPackageLedger', 'ShortcutCheck', 'InstallTimePolicy', 'FocusHistory', 'GoalRules', 'ScheduleRules', 'ScheduleStore'))) @(
@@ -55,8 +55,8 @@ try {
         (Source-Files 'src/app/bean/focus' @('SamsungContentBlocker', 'ShortsFilterProvider', 'ShortsFilterRules'))) @('SamsungContentBlockerCacheTest')
     Run-Suite 'browser' ((Source-Files 'tests/browser_fakes/android' @('os/Bundle', 'graphics/Rect', 'view/accessibility/AccessibilityNodeInfo')) +
         (Source-Files 'src/app/bean/focus' @('BrowserInspector', 'BrowserPlayerInspector', 'BrowserScanPolicy', 'WebShortsRules', 'BrowserAddress', 'UrlRules',
-        'BlockPolicy', 'YouTubeInspector', 'SettingsGuard', 'SettingsNodeCollector', 'DeviceConstants', 'ViewIdSnapshot', 'RecentsInspector', 'BlockerGuard'))) @(
-        'BrowserInspectorTest', 'YouTubeSettingsTest', 'SettingsGuardDecideTest', 'BrowserPlayerTest', 'BrowserNavigationTest', 'BrowserHiddenAddressTest', 'BrowserEmptyPageTest', 'BlockerGuardTest', 'BlockerGuardLockTest')
+        'BlockPolicy', 'YouTubeInspector', 'SettingsGuard', 'SettingsNodeCollector', 'DeviceConstants', 'ViewIdSnapshot', 'RecentsInspector', 'BlockerGuard', 'PageArea'))) @(
+        'BrowserInspectorTest', 'YouTubeSettingsTest', 'SettingsGuardDecideTest', 'BrowserPlayerTest', 'BrowserNavigationTest', 'BrowserHiddenAddressTest', 'BrowserEmptyPageTest', 'HiddenPageAreaTest', 'BlockerGuardTest', 'BlockerGuardLockTest')
     $nodeTests = @('guard_test.cjs', 'channel_test.cjs', 'stats_test.cjs', 'stats_dashboard_test.cjs')
     foreach ($test in $nodeTests) { Invoke-Checked $node @("tests/$test") }
     Write-Output "PASS: $script:javaTests Java test programs and $($nodeTests.Count) Node test programs. Android node fakes do not replace device tests."
