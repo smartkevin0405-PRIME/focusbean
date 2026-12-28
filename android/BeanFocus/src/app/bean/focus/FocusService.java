@@ -63,7 +63,7 @@ public class FocusService extends AccessibilityService {
  /** Whether Android treats this service as an accessibility tool (declared as a trial for Samsung Browser 30). */
  private String toolState(){
   if(Build.VERSION.SDK_INT<31)return "";android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
-  return info==null?"":"\n접근성 도구 선언: "+(info.isAccessibilityTool()?"인식됨":"인식 안 됨");
+  return info==null?"":"\n접근성 도구 선언: "+(info.isAccessibilityTool()?"인식됨":"인식 안 됨")+((info.feedbackType&android.accessibilityservice.AccessibilityServiceInfo.FEEDBACK_SPOKEN)!=0?" · 화면 읽기로 연결":"");
  }
  static String diagnostics(Context c){
   String samsung=SamsungContentBlocker.diagnostics(c);
@@ -75,7 +75,7 @@ public class FocusService extends AccessibilityService {
  void safe(String phase,Runnable work){try{work.run();}catch(RuntimeException e){String failure=phase+" · "+e.getClass().getSimpleName();if(Looper.myLooper()==Looper.getMainLooper()){errors++;errorState=failure;}else handler.post(()->{errors++;errorState=failure;});}}
  private final Runnable webBeat=new Runnable(){public void run(){try{safe("화면 점검",()->sampleExternal());}finally{if(current==FocusService.this)handler.postDelayed(this,2000);}}};
  private final Runnable growthBeat=new Runnable(){public void run(){try{safe("성장 관측",()->growthTick());}finally{if(current==FocusService.this)handler.postDelayed(this,30000);}}};
- static void reload(){if(current!=null){FocusService s=current;s.safe("설정 반영",()->s.configure());s.clickToken++;s.cancelBrowserScan();s.browserBudget.reset();s.recentClose.cancel();if(s.shield!=null)s.safe("가림 해제",()->s.shield.hide());SamsungYoutube y=s.samsungYoutube;if(y!=null)s.safe("유튜브 가림 설정",()->y.reload());if(s.growth!=null)s.safe("성장 관측",()->s.growthTick());s.handler.post(()->s.safe("설정 후 점검",()->s.sampleExternal()));}}
+ static void reload(){if(current!=null){FocusService s=current;s.safe("설정 반영",()->s.configure());s.clickToken++;s.cancelBrowserScan();s.browserBudget.reset();s.recentClose.cancel();if(s.shield!=null)s.safe("가림 해제",()->s.shield.hide());SamsungYoutube y=s.samsungYoutube;if(y!=null)s.safe("유튜브 가림 설정",()->y.reload());s.safe("접속 끊기",()->SiteCut.sync(s));if(s.growth!=null)s.safe("성장 관측",()->s.growthTick());s.handler.post(()->s.safe("설정 후 점검",()->s.sampleExternal()));}}
  @Override public void onServiceConnected(){safe("서비스 준비",()->connectService());}
  private void connectService(){
   current=this;ShortcutCheck.last=Prefs.get(this).getString("shortcut_last_result",ShortcutCheck.last);beat=SystemClock.elapsedRealtime();recordThread=new HandlerThread("BeanFocus-records");recordThread.start();recordHandler=new Handler(recordThread.getLooper());catalog=new AppCatalog(this);shield=new GameShield(this,()->{boolean[] result={false};safe("최근 앱 버튼",()->result[0]=requestRecentClose());return result[0];});samsungYoutube=new SamsungYoutube(this,handler,recordHandler);
@@ -83,12 +83,17 @@ public class FocusService extends AccessibilityService {
   recentClose=new RecentClose(previous<=SystemClock.elapsedRealtime()?previous:-RecentClose.COOLDOWN);
   safe("접근성 설정",()->configure());safe("사용 기록 준비",()->{growth=new GrowthTracker(this);webSession=new TelemetrySession(this,"external");});
   safe("앱 변경 감지",()->{IntentFilter f=new IntentFilter();f.addAction(Intent.ACTION_PACKAGE_ADDED);f.addAction(Intent.ACTION_PACKAGE_REMOVED);f.addAction(Intent.ACTION_PACKAGE_CHANGED);f.addDataScheme("package");if(Build.VERSION.SDK_INT>=33)registerReceiver(packageReceiver,f,Context.RECEIVER_NOT_EXPORTED);else registerReceiver(packageReceiver,f);receiverRegistered=true;});
+  safe("접속 끊기",()->SiteCut.sync(this));
   handler.removeCallbacksAndMessages(null);handler.post(webBeat);handler.post(growthBeat);
  }
+ private static final int EVENTS=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED|AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED|AccessibilityEvent.TYPE_WINDOWS_CHANGED|AccessibilityEvent.TYPE_VIEW_SCROLLED|AccessibilityEvent.TYPE_VIEW_CLICKED;
  private void configure(){
   AccessibilityServiceInfo info=getServiceInfo();if(info==null)return;
   info.flags|=AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS|AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS|AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
-  info.eventTypes=AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED|AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED|AccessibilityEvent.TYPE_VIEW_TEXT_CHANGED|AccessibilityEvent.TYPE_WINDOWS_CHANGED|AccessibilityEvent.TYPE_VIEW_SCROLLED|AccessibilityEvent.TYPE_VIEW_CLICKED;
+  // One mode presents itself like a screen reader, in case Samsung Browser shows its page only to those.
+  boolean reader=Prefs.shorts(this)&&ModeStore.mode(this)==ShortsMode.READER;
+  info.feedbackType=reader?AccessibilityServiceInfo.FEEDBACK_GENERIC|AccessibilityServiceInfo.FEEDBACK_SPOKEN:AccessibilityServiceInfo.FEEDBACK_GENERIC;
+  info.eventTypes=reader?AccessibilityEvent.TYPES_ALL_MASK:EVENTS;
   // New games/browsers and embedded web clicks need events before their package is known.
   // Most packages are rejected below without reading their tree. No text from events is recorded.
   info.packageNames=null;setServiceInfo(info);catalog.invalidate();catalog.refresh();
@@ -178,7 +183,7 @@ public class FocusService extends AccessibilityService {
  }
  @Override public void onAccessibilityEvent(AccessibilityEvent event){safe("화면 이벤트",()->handleEvent(event));}
  private void handleEvent(AccessibilityEvent event){
-  events++;if(event==null)return;
+  if(event==null||(event.getEventType()&EVENTS)==0)return;events++;
   if(event.getEventType()==AccessibilityEvent.TYPE_WINDOWS_CHANGED||event.getEventType()==AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED){handler.removeCallbacks(windowCheck);handler.postDelayed(windowCheck,300);}
   if(!awake()||!Prefs.enabled(this))return;
   if(recentClose.active(SystemClock.elapsedRealtime())){AccessibilityNodeInfo front=getRootInActiveWindow();if(front!=null)try{observeRecent(front);}finally{front.recycle();}else recentClose.cancel();}
@@ -252,8 +257,8 @@ public class FocusService extends AccessibilityService {
   cancelBrowserScan();BrowserInspector.Result result=readBrowser(root,p,false);browserState=p+"\n"+result.diagnostic();
   if(protectBlocker&&guard(root,p,result.blockerSwitch))return;
   if(result.editing)browserBudget.endNavigation();
-  // Samsung Browser hides its page: YouTube there is checked by picture and address, or covered.
-  if(BlockerGuard.surface(p)&&Prefs.shorts(this)&&!result.pageSeen&&samsungYoutube.scan(p,root.getWindowId(),result,SamsungYoutube.all(this))){sampleWeb(null);return;}
+  // Samsung Browser hides its page: YouTube there is dealt with in the chosen mode.
+  if(BlockerGuard.surface(p)&&Prefs.shorts(this)&&samsungYoutube.scan(p,root.getWindowId(),result,SamsungYoutube.all(this))){sampleWeb(null);return;}
   if(Prefs.shorts(this)&&!result.editing){
    if(BlockPolicy.browserShorts(result.url,result.editing,result.playerShorts,result.confirmedHome()))backFromShorts(p,root.getWindowId());
    else if(BlockPolicy.unknownBrowser(true,FocusLock.active(this),strict(),catalog.browser(p),Prefs.browser(p),AppCatalog.webHost(p)))restrict(p,"잠금 중 미지원 브라우저 · 내장 웹 화면을 사용하세요");
@@ -280,7 +285,7 @@ public class FocusService extends AccessibilityService {
  private void blockApp(String p){long now=SystemClock.elapsedRealtime();if(YouTubeInspector.isPackage(p)&&FocusLock.active(this)&&now-lastYoutubeToast>=10000){lastYoutubeToast=now;Toast.makeText(this,DeviceConstants.YT_NOTICE,Toast.LENGTH_SHORT).show();}if(recentClose.suppressHome(now,p))return;if(p.equals(lastGamePackage)&&now-lastGame<1000)return;lastGame=now;lastGamePackage=p;boolean delivered=globalActionFor(GLOBAL_ACTION_HOME,p);browserState="차단 앱 감지 · 홈 이동 요청 "+(delivered?"전달됨":"실패");record(YouTubeInspector.isPackage(p)?"youtube_app":"game",p);handler.postDelayed(()->safe("게임 창 점검",()->checkBlockedWindows()),300);}
  private void restrict(String p,String reason){long now=SystemClock.elapsedRealtime();if(now-lastAction<1200)return;lastAction=now;boolean delivered=globalActionFor(GLOBAL_ACTION_HOME,p);browserState=reason+" · 홈 요청 "+(delivered?"전달됨":"실패");Toast.makeText(this,"집중콩 · "+reason,Toast.LENGTH_SHORT).show();}
  private void backFromShorts(String p,int window){
-  long now=SystemClock.elapsedRealtime();if(now-lastAction<1100)return;lastAction=now;boolean delivered=globalActionFor(GLOBAL_ACTION_BACK,p,window);browserState+="\n쇼츠 감지 · 뒤로 요청 "+(delivered?"전달됨":"실패");record("shorts",p);
+  long now=SystemClock.elapsedRealtime();if(now-lastAction<1100)return;lastAction=now;boolean delivered=globalActionFor(GLOBAL_ACTION_BACK,p,window);browserState+="\n쇼츠 감지 · 뒤로 요청 "+(delivered?"전달됨":"실패");record("shorts",p);samsungYoutube.leftReadable(p);
   browserBudget.endNavigation();cancelBrowserScan();
   final int token=clickToken;
   handler.postDelayed(()->safe("쇼츠 이동 확인",()->{if(token==clickToken)verifyExit(p,window,false);}),850);

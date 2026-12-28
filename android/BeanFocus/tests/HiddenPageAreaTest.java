@@ -31,7 +31,13 @@ public class HiddenPageAreaTest {
   Rect out=new Rect();PageArea.between(new Rect(0,0,1000,1000),new Rect(0,0,1000,300),Arrays.asList(new Rect(0,0,900,200)),out);is(out,0,0,1000,300,"implausible cut ignored");
   // A readable page has no hidden area.
   root=browser("location_bar_edit_text","m.youtube.com",false,false);AccessibilityNodeInfo web=new AccessibilityNodeInfo().cls("android.webkit.WebView").bounds(0,260,W,2200);add(root,web);
-  BrowserInspector.Result r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();ok(r.pageSeen&&r.page.isEmpty(),"readable page");
+  BrowserInspector.Result r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();ok(r.pageSeen&&r.page.isEmpty(),"readable page");is(r.web,0,260,W,2200,"where the readable page is");ok(!r.pageGuessed,"nothing guessed there");
+  // The row of the address bar tells dark mode in a picture of the screen.
+  r=read("location_bar_edit_text","m.youtube.com");is(r.bar,140,120,900,240,"address bar");r=read("brand_new_url_view","m.youtube.com");is(r.bar,140,120,900,240,"also when only its text gives it away");
+  // No view of the page's size: with a site name in the address bar the page still lies between the toolbars.
+  root=small("m.youtube.com");r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();ok(!r.pageArea&&r.pageGuessed,"page guessed");is(r.page,0,240,W,2200,"between the toolbars");
+  root=small("검색어 또는 웹 주소 입력");r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();ok(!r.pageGuessed&&r.page.isEmpty(),"a new tab or a settings page is not a page");
+  root=small("m.youtube.com");AccessibilityNodeInfo bar=BrowserInspector.addressBar(root,PKG);bar.editing();bar.recycle();r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();ok(r.editing&&!r.pageGuessed,"not while an address is typed");
   // Renamed address field: the site name standing in the toolbar is enough, a video title is not.
   r=read("brand_new_url_view","m.youtube.com");ok(UrlRules.isYouTube(r.url)&&r.source.contains("추정"),"renamed address bar");
   r=read("tab_title","YouTube");ok(!UrlRules.isYouTube(r.url),"a title is not an address");
@@ -45,6 +51,12 @@ public class HiddenPageAreaTest {
   ok(bar("custom_tab_toolbar_url_bar_text","m.youtube.com")==null,"a custom tab title opens a menu, so it is not pressed");ok(bar("tab_title","YouTube")==null,"nothing to press");
   ok(AccessibilityNodeInfo.handles==before,"no node handle leaked: "+(AccessibilityNodeInfo.handles-before));
   System.out.println("Hidden page area: "+n+" checks passed (synthetic nodes, not a device test)");
+ }
+ /** The same browser with its page split into many small views. */
+ static AccessibilityNodeInfo small(String text){
+  AccessibilityNodeInfo root=new AccessibilityNodeInfo().pkg(PKG).cls("android.widget.FrameLayout").bounds(0,0,W,H);
+  for(int i=0;i<8;i++)add(root,new AccessibilityNodeInfo().cls("android.view.View").bounds(0,600+i*150,W,740+i*150));
+  add(root,node("location_bar_edit_text",text,140,120,900,240).clickable(true));for(int i=0;i<5;i++)add(root,node(null,null,i*216,2200,i*216+216,H).clickable(true));return root;
  }
  static BrowserInspector.Result read(String id,String text){AccessibilityNodeInfo root=browser(id,text,false,false);BrowserInspector.Result r=BrowserInspector.read(root,PKG,true,false,0);root.recycle();return r;}
  static String bar(String id,String text){AccessibilityNodeInfo root=browser(id,text,false,false),x=BrowserInspector.addressBar(root,PKG);root.recycle();if(x==null)return null;String found=x.getViewIdResourceName();x.recycle();return found.substring(found.lastIndexOf('/')+1);}

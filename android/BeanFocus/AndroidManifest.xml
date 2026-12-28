@@ -1,6 +1,8 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="app.bean.focus" android:versionCode="15" android:versionName="0.15-beta">
   <uses-sdk android:minSdkVersion="26" android:targetSdkVersion="35" />
   <uses-permission android:name="android.permission.INTERNET" />
+  <!-- Which name servers the phone uses, for the mode that cuts YouTube off from Samsung Browser. -->
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
   <uses-permission android:name="android.permission.PACKAGE_USAGE_STATS" />
   <uses-permission android:name="android.permission.QUERY_ALL_PACKAGES" />
   <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
@@ -33,6 +35,17 @@
     <provider android:name=".UpdateFileProvider" android:authorities="app.bean.focus.update" android:exported="false" android:grantUriPermissions="true"/>
     <activity android:name=".StatsActivity" android:exported="false"/>
     <activity android:name=".FormulaActivity" android:exported="false"/>
+    <!-- Modes for Samsung Browser. Each of these works only after the person allows it in Android's own screens. -->
+    <service android:name=".AssistPage" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION" android:label="집중콩 · 쇼츠 주소 확인">
+      <intent-filter><action android:name="android.service.voice.VoiceInteractionService"/></intent-filter>
+      <meta-data android:name="android.voice_interaction" android:resource="@xml/assist"/>
+    </service>
+    <service android:name=".AssistPage$Sessions" android:exported="true" android:permission="android.permission.BIND_VOICE_INTERACTION"/>
+    <service android:name=".AssistPage$Ears" android:exported="false"/>
+    <service android:name=".SiteCut" android:exported="false" android:permission="android.permission.BIND_VPN_SERVICE">
+      <intent-filter><action android:name="android.net.VpnService"/></intent-filter>
+      <meta-data android:name="android.net.VpnService.SUPPORTS_ALWAYS_ON" android:value="false"/>
+    </service>
     <service android:name=".FocusService" android:exported="true" android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE" android:label="집중콩 · 게임과 쇼츠 차단">
       <intent-filter><action android:name="android.accessibilityservice.AccessibilityService"/></intent-filter>
       <meta-data android:name="android.accessibilityservice" android:resource="@xml/accessibility"/>

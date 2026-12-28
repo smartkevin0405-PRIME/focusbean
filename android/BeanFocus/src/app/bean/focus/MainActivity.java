@@ -20,19 +20,25 @@ public class MainActivity extends Activity {
  private final LinearLayout[] pages=new LinearLayout[TABS.length];private final TextView[] tabs=new TextView[TABS.length];
  private LinearLayout page;private ScrollView scroll;private TextView headerStatus,connectionNotice;private long offlineSince;
  private TextView status, gameSummary;
- private TextView lockStatus,removalStatus,samsungStatus,samsungYoutubeStatus;
+ private TextView lockStatus,removalStatus;
  private TextView petStatus,petSpeech;
  private ProgressBar petProgress;
  private PetView petView;
- private final PlanCards plan=new PlanCards(this);
- private Switch enabledSwitch,shortsSwitch,strictSwitch,guardSwitch,newAppsSwitch,otherProfilesSwitch,samsungAllSwitch;
+ private final PlanCards plan=new PlanCards(this);private final ModeCard modes=new ModeCard(this);
+ private Switch enabledSwitch,shortsSwitch,strictSwitch,guardSwitch,newAppsSwitch,otherProfilesSwitch;
  private Button gamesButton,startLockButton,unlockButton,cancelUnlockButton,removalButton,cancelRemovalButton;
  private boolean syncing;
  private final Handler handler=new Handler(Looper.getMainLooper());
  private final Runnable tick=new Runnable(){public void run(){refresh();handler.postDelayed(this,1000);}};
  int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
- @Override public void onCreate(Bundle b){super.onCreate(b); build();if(b==null)widgetStart(getIntent());}
- @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);widgetStart(i);}
+ @Override public void onCreate(Bundle b){super.onCreate(b); build();if(b==null){widgetStart(getIntent());modeStart(getIntent());}}
+ @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);widgetStart(i);modeStart(i);}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);modes.answered(request,result);}
+ /** From the test bar over the browser: the mode card, and the question that Android only lets an app's own screen ask. */
+ private void modeStart(Intent i){
+  if(i==null||(i.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0||!(ModeStore.SHOW.equals(i.getAction())||ModeStore.ALLOW_CUT.equals(i.getAction())))return;
+  showTab(TAB_WEB,true);modes.refresh();if(ModeStore.ALLOW_CUT.equals(i.getAction()))modes.prepare();
+ }
  /** The widget button lands on the lock tab with the usual duration dialog. */
  private void widgetStart(Intent i){if(i==null||!FocusWidget.START_LOCK.equals(i.getAction())||(i.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0)return;showTab(TAB_LOCK,false);startLock();}
  @Override public void onResume(){super.onResume();handler.removeCallbacks(tick);handler.post(tick);}
@@ -90,24 +96,11 @@ public class MainActivity extends Activity {
   removalButton=button(c,"삭제 허용 요청 · 10분 대기",v->removalAction());cancelRemovalButton=button(c,"삭제 허용 요청 취소",v->{RemovalAccess.cancel(this);FocusService.reload();refresh();});
   page=pages[TAB_BLOCK];c=card();c.addView(text("유튜브 앱",20,Color.rgb(29,60,49)));
   c.addView(text("쇼츠 차단이 켜져 있으면 집중 잠금 중에는 유튜브 앱 전체를 홈으로 보냅니다. 일반 영상은 내장 웹 화면을 이용하세요. 잠금 밖에서는 쇼츠 플레이어 ID가 확인된 화면만 뒤로 보내고 남아 있으면 홈으로 이동합니다. 유튜브 업데이트로 ID가 바뀌면 감지가 누락될 수 있습니다.",14,Color.DKGRAY));
-  page=pages[TAB_WEB];c=card();c.addView(text("웹 유튜브",20,Color.rgb(29,60,49)));
+  page=pages[TAB_WEB];modes.build();
+  c=card();c.addView(text("웹 유튜브",20,Color.rgb(29,60,49)));
   c.addView(text("주소창의 텍스트·설명, 클릭한 쇼츠 링크와 웹 쇼츠 플레이어의 버튼 배치를 확인합니다. 쇼츠에서 뒤로 이동한 뒤에도 쇼츠 주소나 화면 신호가 남으면 홈으로 이동합니다. 주소창 숨김·인앱 화면·브라우저 변경에 따라 감지가 누락될 수 있습니다.",14,Color.DKGRAY));
   button(c,"쇼츠 차단 웹 화면 열기",v->startActivity(new Intent(this,StudyActivity.class)));
   c.addView(text("앱 안의 웹 화면은 별도로 쇼츠 링크·화면을 차단합니다. 로그인 없이 사용하세요. 유튜브 화면 변경에 따라 보완이 필요할 수 있습니다.",12,Color.GRAY));
-  c=card();c.addView(text("삼성 브라우저의 유튜브",20,Color.rgb(29,60,49)));
-  c.addView(text("삼성 브라우저 30은 화면 내용과 전체 주소를 알려 주지 않습니다. 그래서 유튜브가 열려 있으면 화면 모양을 보고, 쇼츠처럼 보이면 잠깐 가린 뒤 주소창을 열어 확인합니다. 쇼츠면 뒤로 보내고, 확인하지 못하면 가려 둡니다. 집중 잠금이 아닐 때도 적용됩니다.",14,Color.DKGRAY));
-  samsungYoutubeStatus=text("",13,Color.rgb(36,116,92));c.addView(samsungYoutubeStatus);
-  samsungAllSwitch=new Switch(this);samsungAllSwitch.setText("유튜브 전체 가리기 · 일반 영상도");samsungAllSwitch.setChecked(Prefs.get(this).getBoolean(SamsungYoutube.ALL,false));samsungAllSwitch.setPadding(0,dp(12),0,dp(12));c.addView(samsungAllSwitch);samsungAllSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}SamsungYoutube.setAll(this,on);FocusService.reload();});
-  c.addView(text("쇼츠가 새어 나가면 켜세요. 가려진 화면에서 버튼을 누르면 보던 영상을 집중콩 웹 화면이나 크롬에서 이어 볼 수 있습니다. ‘잠금 중 미지원 브라우저 제한’이 켜져 있으면 집중 잠금 중에는 유튜브 전체를 가리고, 아래 차단기가 동작 중일 때만 쇼츠만 막습니다. 화면 확인에는 화면 캡처를 쓰며, 기기 안에서 바로 판단하고 저장하거나 보내지 않습니다. 주소창을 확인하는 1초 안팎에는 화면이 가려집니다.",12,Color.GRAY));
-  c=card();c.addView(text("삼성 인터넷 쇼츠 차단기",20,Color.rgb(29,60,49)));
-  c.addView(text("삼성 인터넷 설정의 광고 차단 기능에서 집중콩을 켜면, 브라우저가 쇼츠 페이지와 쇼츠 재생 요청만 직접 막습니다. 일반 영상·검색·홈·다른 사이트는 막지 않습니다. 화면 인식과 별도로 동작하므로 주소창이 숨겨져도 적용됩니다.",14,Color.DKGRAY));
-  c.addView(text(getString(R.string.samsung_blocker_setup),14,Color.DKGRAY));
-  samsungStatus=text("",13,Color.rgb(36,116,92));c.addView(samsungStatus);
-  button(c,"삼성 인터넷 광고 차단 기능 설정 열기",v->{if(!SamsungContentBlocker.openSettings(this))Toast.makeText(this,"삼성 인터넷이 없거나 광고 차단 기능 설정을 열 수 없어요",Toast.LENGTH_LONG).show();});
-  button(c,"삼성 브라우저 차단기 점검 · 결과 복사",v->runSamsungCheck());
-  c.addView(text("목록에 집중콩이 없으면, 삼성에 등록된 차단 앱에 같은 규칙을 넣을 수 있습니다. 규칙을 복사해 AdGuard Mini의 사용자 규칙 같은 곳에 붙여 넣으세요.",14,Color.DKGRAY));
-  button(c,"쇼츠 규칙 복사 · 다른 차단 앱용",v->{ClipboardManager clipboard=(ClipboardManager)getSystemService(CLIPBOARD_SERVICE);if(clipboard!=null){clipboard.setPrimaryClip(ClipData.newPlainText("쇼츠 차단 규칙",ShortsFilterRules.plain()));Toast.makeText(this,"쇼츠 규칙을 복사했어요",Toast.LENGTH_SHORT).show();}});
-  c.addView(text("이 버튼은 광고 차단 기능 설정을 열고 목록 갱신을 요청합니다. 개발자 모드를 켜거나 차단기를 등록하는 버튼은 아닙니다. 삼성 인터넷 버전에 따라 일부 규칙이 적용되지 않을 수 있습니다. 집중 잠금 중에는 광고 차단 기능 화면에서 켜진 집중콩이 보이면 화면을 닫아 끄지 못하게 합니다. 꺼져 있을 때는 잠금 중에도 켤 수 있습니다. 잠금 밖에서 끄면 이 보호도 꺼집니다. 쇼츠 차단 스위치를 끄면 쇼츠 규칙을 뺀 목록을 전달합니다.",12,Color.GRAY));
   page=pages[TAB_BLOCK];c=card();c.addView(text("게임 차단",20,Color.rgb(29,60,49)));gameSummary=text("",14,Color.DKGRAY);c.addView(gameSummary);gamesButton=button(c,"차단할 게임 선택",v->chooseGames());
   page=pages[TAB_LINK];c=card();c.addView(text("접근성 연결",20,Color.rgb(29,60,49)));status=text("",14,Color.DKGRAY);c.addView(status);
   c.addView(text("다른 앱의 게임·웹 쇼츠 차단에 필요합니다. 지원 브라우저 주소와 선택한 게임의 실행을 기기 안에서만 확인합니다. 런처 아이콘 없는 앱도 조회하기 위해 전체 패키지 조회 권한을 사용하며 설치 이벤트를 기기 안에 기록합니다. 전체 주소는 기록하지 않습니다. 이용 시간·채널 분류·차단 통계는 기기에 저장하고 서버로 전송하지 않습니다.",14,Color.DKGRAY));
@@ -144,7 +137,7 @@ public class MainActivity extends Activity {
   removalButton.setEnabled(!guarded||allowed||ready||!pending);removalButton.setText(!guarded||allowed?"앱 정보 열기 · 삭제 가능":ready?"삭제 진행 · 5분 허용":pending?"삭제 허용 대기 중":"삭제 허용 요청 · 10분 대기");cancelRemovalButton.setVisibility(guarded&&(pending||allowed)?View.VISIBLE:View.GONE);
  }
  /** Runs off the main thread: it reads the browser's APK, which can take a few seconds. */
- private void runSamsungCheck(){
+ void runSamsungCheck(){
   Toast.makeText(this,"삼성 브라우저를 점검하고 있어요…",Toast.LENGTH_SHORT).show();Context app=getApplicationContext();
   new Thread(()->{String report;try{report=SamsungBrowserCheck.run(app);}catch(Throwable t){report="점검 실패: "+t.getClass().getSimpleName();}String done=report;
    handler.post(()->{if(isFinishing()||isDestroyed())return;TextView t=text(done,12,Color.DKGRAY);t.setTextIsSelectable(true);ScrollView sv=new ScrollView(this);sv.addView(t);
@@ -158,9 +151,9 @@ public class MainActivity extends Activity {
   if(notice.contentEquals(connectionNotice.getText()))return;
   connectionNotice.setText(notice);connectionNotice.setVisibility(notice.isEmpty()?View.GONE:View.VISIBLE);
  }
- private void refresh(){runSchedule();refreshConnection();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);if(samsungStatus!=null)samsungStatus.setText(SamsungContentBlocker.status(this));if(samsungYoutubeStatus!=null)samsungYoutubeStatus.setText(FocusService.youtubeStatus());if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
+ private void refresh(){runSchedule();refreshConnection();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);SiteCut.sync(this);modes.refresh();if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
   if(petStatus!=null){long xp=GrowthTracker.xp(this);int level=GrowthRules.level(xp);String next=level<4?"다음 성장까지 "+(GrowthRules.THRESHOLDS[level+1]-xp)+" XP":"모든 성장 단계 달성 · 연구는 계속!";petStatus.setText("Lv."+(level+1)+" "+GrowthRules.NAMES[level]+"  ·  "+xp+" XP\n"+next);long base=GrowthRules.THRESHOLDS[level];petProgress.setProgress(level==4?1000:(int)Math.min(1000,(xp-base)*1000/(GrowthRules.THRESHOLDS[level+1]-base)));petSpeech.setText(FocusService.connected()&&GrowthTracker.eligible(this)?"“한 번에 한 문제씩. 지금도 조금씩 자라고 있어.”":"“기다리고 있을게. 연결을 켜면 다시 함께 시작하자.”");}
-  if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));samsungAllSwitch.setChecked(Prefs.get(this).getBoolean(SamsungYoutube.ALL,false));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);samsungAllSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
+  if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
   String message="설정 잠금 꺼짐 · 차단 설정 변경 가능";
   if(locked){message="집중 잠금 남은 시간 "+FocusLock.format(FocusLock.remaining(this));if(requested)message+="\n"+(FocusLock.ready(this)?"대기 완료 · 아래 버튼으로 해제 가능":"조기 해제까지 "+FocusLock.format(FocusLock.waitRemaining(this)));}
   lockStatus.setText(message);if(headerStatus!=null)headerStatus.setText(locked?"집중 잠금 중 · 남은 시간 "+FocusLock.format(FocusLock.remaining(this)):"강의는 보고, 쇼츠는 멈추고.");unlockButton.setEnabled(!requested||FocusLock.ready(this));unlockButton.setText(FocusLock.ready(this)?"설정 잠금 해제":requested?"해제 대기 중":"조기 해제 요청 · 10분 대기");

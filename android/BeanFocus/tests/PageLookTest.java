@@ -48,6 +48,36 @@ public class PageLookTest {
   // The outline tells a new or scrolled page from the same page with its video playing.
   PageLook watch=look((x,y)->y<px(231)?video(x,y):WHITE);ok(!watch.differs(look((x,y)->y<px(231)?video(x+9,y+5):WHITE)),"video playing in place");
   ok(watch.differs(look((x,y)->feed(WHITE,x,y,px(120))))&&watch.differs(null)&&watch.differs(look((x,y)->WHITE)),"scrolled, unknown or another page");
+  night();ours();
   System.out.println("Page look: "+n+" checks passed (drawn pages, not a device test)");
+ }
+ static PageLook dim(PageLook.Pixels p){return PageLook.of(p,0,0,W,H,true);}
+ /** Text on a black page: mostly black rows with some light letters. */
+ static int text(int x,int y){return (y/6)%3==0&&x>px(60)&&x<px(330)&&(x/5+y/3)%3==0?0xfff0f0f0:BLACK;}
+ /** Samsung Browser's own dark mode may turn a white page pure black, which is also the colour around a wide video. */
+ static void night(){
+  for(int from=0;from<323;from+=17){int f=px(from);is(PAGE,dim((x,y)->feed(BLACK,x,y,f)),"black list at scroll "+from);}
+  for(int from=0;from<310;from+=31){int f=px(from);is(PAGE,dim((x,y)->shelf(BLACK,x,y,f)),"black Shorts tab, two columns, at scroll "+from);}
+  is(PAGE,dim((x,y)->y>px(48)&&y<px(279)?video(x,y):y<px(48)?BLACK:text(x,y)),"black watch page");
+  is(PAGE,dim((x,y)->x<px(12)||x>W-px(12)?BLACK:video(x,y)),"black page, cards with a margin");
+  is(PAGE,dim((x,y)->y<px(48)?text(x,y):BLACK),"black page still loading");is(UNKNOWN,dim((x,y)->BLACK),"nothing drawn yet");
+  is(FULL,dim(PageLookTest::video),"a Short in dark mode");
+  is(FULL,dim((x,y)->y<px(246)||y>px(478)?BLACK:video(x,y)),"wide video in a Short");
+  is(FULL,dim((x,y)->y<px(200)||y>px(500)?text(x,y):y<px(246)||y>px(478)?BLACK:video(x,y)),"with a caption above and below");
+  is(FULL,dim((x,y)->y<px(156)||y>px(568)?BLACK:video(x,y)),"square video in a Short");
+  is(PAGE,dim((x,y)->y<px(246)||y>px(478)?DARK:video(x,y)),"one picture in the middle of a grey page");is(PAGE,look((x,y)->y<px(246)||y>px(478)?WHITE:video(x,y)),"or of a white one");
+  // Without dark mode black is never the page; the rule above would only lose Shorts there.
+  is(FULL,look((x,y)->feed(BLACK,x,y,0)),"black counts as video on a light browser");
+  // Grey dark pages were never a problem and stay as they are.
+  for(int from=0;from<323;from+=40){int f=px(from);is(PAGE,dim((x,y)->feed(DARK,x,y,f)),"grey list in dark mode");}
+  ok(PageLook.dark((x,y)->x>200&&x<800?0xff303030:BLACK,0,W,5)&&!PageLook.dark((x,y)->x>200&&x<800?0xffe8e8e8:WHITE,0,W,5),"dark or light address bar");
+  ok(PageLook.dark((x,y)->x%40<9?WHITE:0xff202020,0,W,5),"letters on a dark bar");
+ }
+ /** The test bar lies on the page, clear of both edges, and must not change what is seen. */
+ static void ours(){
+  for(boolean night:new boolean[]{false,true}){int page=night?BLACK:WHITE;int left=px(14),low=px(120);
+   PageLook.Pixels[] pages={(x,y)->feed(page,x,y,px(60)),(x,y)->shelf(page,x,y,px(90)),PageLookTest::video,(x,y)->BLACK,(x,y)->y<px(246)||y>px(478)?BLACK:video(x,y)};
+   for(int i=0;i<pages.length;i++){PageLook.Pixels p=pages[i],covered=(x,y)->x>left&&x<W-left&&y>px(8)&&y<low?0:p.at(x,y);PageLook a=PageLook.of(p,0,0,W,H,night),b=PageLook.of(covered,0,0,W,H,night);ok(a.kind==b.kind&&a.tall==b.tall&&!a.differs(b),"page "+i+(night?" at night":"")+": "+a.kind+"/"+a.tall+" became "+b.kind+"/"+b.tall);}
+  }
  }
 }

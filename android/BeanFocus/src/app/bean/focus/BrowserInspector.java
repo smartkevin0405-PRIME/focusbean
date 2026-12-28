@@ -17,9 +17,10 @@ final class BrowserInspector {
   String url="",source="없음",documentUrl="",playerState="",webHint="";
   boolean editing,playerShorts,playerChecked,nativeTruncated,playerTruncated,documentUnavailable,pageYouTube;
   // pageSeen: a web page tree was read. pageArea: no page tree, but a page-sized empty view is on screen.
-  boolean pageSeen,pageArea,barSeen;int pagePercent; // barSeen: an address field is on screen, whatever it says
-  // The page on screen without the browser's own toolbars; empty when there is no page area.
-  final Rect page=new Rect(),window=new Rect();
+  // barSeen: an address field is on screen, whatever it says. pageGuessed: the page is taken to lie between the toolbars.
+  boolean pageSeen,pageArea,pageGuessed,barSeen;int pagePercent;
+  // The page on screen without the browser's own toolbars; empty when there is no page area. web: the same for a readable page.
+  final Rect page=new Rect(),web=new Rect(),window=new Rect(),bar=new Rect();
   int nativeNodes,documentNodes,playerNodes,documentRefreshes,youtubeLinks,otherLinks,pageEvidence,roleNodes,viewNodes,hiddenWebRoots,exposedWebRoots,blockerSwitch;
   // A document location wins over a stale toolbar regardless of sibling order.
   void document(String raw){String value=BrowserAddress.clean(raw);if(UrlRules.parse(value)!=null&&!documentKnown())documentUrl=value;}
@@ -62,7 +63,7 @@ final class BrowserInspector {
      if(webRoot(n)){if(refreshDocument(n,result)&&readDocument(n,result))webRoots.add(AccessibilityNodeInfo.obtain(n));continue;}
      if(samsung)blockers.visit(n);
      address(n,result);int children=n.getChildCount();n.getBoundsInScreen(bounds);
-     if(samsung&&(children==0||n.isClickable())&&PageArea.bar(screen,bounds)){small.add(new Rect(bounds));if(bar.isEmpty()&&!n.isEditable())bar=youtubeHost(n);}
+     if(samsung&&(children==0||n.isClickable())&&PageArea.bar(screen,bounds)){small.add(new Rect(bounds));if(bar.isEmpty()&&!n.isEditable()){bar=youtubeHost(n);if(!bar.isEmpty()&&result.bar.isEmpty())result.bar.set(bounds);}}
      if(children==0){long size=(long)Math.max(0,bounds.width())*Math.max(0,bounds.height());if(size>emptySize){if(emptyArea!=null)emptyArea.recycle();emptyArea=AccessibilityNodeInfo.obtain(n);emptySize=size;}}
      for(int i=0;i<children;i++){
       if(result.nativeNodes+queue.size()>=NATIVE_LIMIT){result.nativeTruncated=true;break;}
@@ -86,6 +87,9 @@ final class BrowserInspector {
     result.webHint=probeEmptyArea(emptyArea,result,webRoots);
    }else result.webHint=webSummary(result);
    result.pageSeen=!webRoots.isEmpty();if(result.pageSeen)result.pageArea=false;if(!result.pageArea)result.page.set(0,0,0,0);
+   if(result.pageSeen){webRoots.get(0).getBoundsInScreen(bounds);PageArea.between(screen,bounds,small,result.web);}
+   // The address bar names a site, so a page is open even when no view of its size can be found.
+   else if(samsung&&!result.pageArea&&!result.editing&&!result.addressHidden()){PageArea.between(screen,screen,small,result.page);result.pageGuessed=!result.page.isEmpty();}
    result.finishDocument();
    // Chromium exposes no page URL on accessibility nodes, and Samsung Internet hides its
    // toolbar while scrolling. With no readable address, check the page only when this
@@ -189,7 +193,7 @@ final class BrowserInspector {
  }
  private static void address(AccessibilityNodeInfo n,Result r){
   if(n==null||!n.isVisibleToUser()||!BrowserAddress.field(n.getViewIdResourceName()))return;
-  r.barSeen|=!customTab(n.getViewIdResourceName());if(n.isEditable()&&n.isFocused()){r.editing=true;return;}
+  r.barSeen|=!customTab(n.getViewIdResourceName());if(r.bar.isEmpty())n.getBoundsInScreen(r.bar);if(n.isEditable()&&n.isFocused()){r.editing=true;return;}
   // Both values and all address candidates compete; domain text cannot hide a full description.
   String id=n.getViewIdResourceName();
   r.offer(string(n.getText()),id+" · text");r.offer(string(n.getContentDescription()),id+" · description");

@@ -14,7 +14,7 @@ public class YoutubeGuardTest {
  static int answer(int result){t+=500;return g.checked(t,result);}
 
  public static void main(String[] a){
-  proven();unproven();covers();all();
+  proven();unproven();covers();all();look();address();
   System.out.println("Hidden YouTube page guard: "+n+" checks passed");
  }
  /** The look has found a Short on this phone before. */
@@ -76,5 +76,35 @@ public class YoutubeGuardTest {
   start(YoutubeGuard.UNPROVEN);is(LOOK,g.scan(t,true,true,true),"look");is(COVER,g.looked(t,UNKNOWN,true,true),"no picture needed to cover all");ok(g.trust()==YoutubeGuard.UNPROVEN,"says nothing about the look");
   // A lock that starts while an unreadable Short is covered keeps the cover.
   start(YoutubeGuard.GOOD);is(CHECK,see(FULL),"full");is(COVER,answer(FAILED),"cover");t+=2000;is(NONE,g.scan(t,true,true,true),"lock starts");t+=2000;is(BENEATH,scan(),"lock ends: look under it again");ok(g.covered(),"still covered");
+ }
+ static void mode(int policy){start(YoutubeGuard.UNPROVEN);g.policy(policy);}
+ /** The look alone: no address is ever read, whatever is known about this phone. */
+ static void look(){
+  mode(ShortsMode.LOOK);for(int i=0;i<20;i++)is(NONE,see(PAGE),"ordinary pages are left alone, also on a new phone");
+  is(BACK,see(FULL),"full-height video: left at once");ok(!g.checking(),"no address check");is(NONE,scan(),"page is still changing");t+=YoutubeGuard.SETTLE;is(LOOK,scan(),"look again");is(HOME,g.looked(t,FULL,true,true),"still there or another one: home");
+  is(NONE,g.scan(t,false,false,true),"browser left");is(BACK,see(FULL,false,false),"works with the toolbar scrolled away");
+  is(NONE,see(PAGE),"back on an ordinary page");t+=YoutubeGuard.LEAVING;is(BACK,see(FULL),"later: back again, not home");ok(g.trust()==YoutubeGuard.UNPROVEN,"proves nothing");
+  // What was learnt in the automatic mode has no say here.
+  start(YoutubeGuard.BAD);g.policy(ShortsMode.LOOK);ok(!g.gaveUp(),"a fresh chance");is(NONE,see(PAGE),"not covered");is(BACK,see(FULL),"left");
+  mode(ShortsMode.LOOK);for(int i=0;i<YoutubeGuard.BLIND_LIMIT-1;i++)is(NONE,see(UNKNOWN),"one bad picture");is(COVER,see(UNKNOWN),"no pictures: nothing can be told apart");
+  mode(ShortsMode.LOOK);is(COVER,g.scan(t,true,false,false),"phone without screenshots");
+  mode(ShortsMode.LOOK);is(LOOK,g.scan(t,true,true,true),"a strict lock");is(COVER,g.looked(t,PAGE,true,true),"covers here too");
+ }
+ /** The address alone: every new page is checked, however it looks. */
+ static void address(){
+  mode(ShortsMode.ADDRESS);is(CHECK,see(PAGE),"first page");is(CLEAR,answer(OTHER),"home");is(NONE,see(PAGE),"short pause");is(CHECK,see(PAGE),"scrolled or another page: checked again");is(CLEAR,answer(OTHER),"fine");
+  for(int i=0;i<30;i++)is(NONE,see(PAGE,false,true),"a lecture playing in place is not interrupted");
+  is(CHECK,see(PAGE),"a Short that looks like an ordinary page");is(BACK,answer(SHORTS),"left");t+=1000;is(CHECK,see(PAGE),"next");is(HOME,answer(SHORTS),"again: home");ok(g.trust()==YoutubeGuard.UNPROVEN&&!g.gaveUp(),"misses of the look do not count here");
+  is(NONE,g.scan(t,false,false,true),"browser left");is(CHECK,see(FULL),"tall");is(CLEAR,answer(OTHER),"but not a Short");is(NONE,see(FULL),"pause");is(NONE,see(FULL,false,true),"same page");is(CHECK,see(FULL),"another tall page");is(BACK,answer(SHORTS),"a Short");
+  // No pictures at all: the address is read from time to time.
+  mode(ShortsMode.ADDRESS);is(LOOK,g.scan(t,true,false,false),"works without screenshots");is(CHECK,g.looked(t,UNKNOWN,true,true),"check at once");is(CLEAR,answer(OTHER),"home");int seconds=0,action;do{action=see(UNKNOWN);seconds+=2;}while(action==NONE&&seconds<60);is(CHECK,action,"and again");ok(seconds>=10&&seconds<=16,"not all the time: "+seconds);
+  // The toolbar is scrolled away: nothing to press for an ordinary page, a tall one is covered.
+  mode(ShortsMode.ADDRESS);for(int i=0;i<10;i++)is(NONE,see(PAGE,true,false),"nothing to press");is(CHECK,see(FULL,true,false),"tall");is(COVER,answer(NO_BAR),"covered");ok(!g.gaveUp(),"says nothing about the browser");
+  // This browser never gives its address.
+  mode(ShortsMode.ADDRESS);is(CHECK,see(PAGE),"first");is(CLEAR,answer(FAILED),"once can be chance");int tries=1;do{action=see(PAGE,false,true);if(action==CHECK){tries++;action=answer(FAILED);}}while(action!=COVER&&tries<9);ok(tries==YoutubeGuard.UNREAD_LIMIT&&g.gaveUp(),"covered after "+tries);
+  ok(g.trust()==YoutubeGuard.UNPROVEN,"kept to this mode");g.forget();t+=2000;is(LOOK,scan(),"YouTube again");is(COVER,g.looked(t,PAGE,true,true),"still covered");
+  g.forget();g.policy(ShortsMode.ADDRESS);ok(!g.gaveUp(),"choosing the mode again tries again");is(CHECK,see(PAGE),"checks");
+  start(YoutubeGuard.GOOD);g.policy(ShortsMode.ADDRESS);is(CHECK,see(PAGE),"a proven look does not stop the checks");for(int i=1;i<YoutubeGuard.UNREAD_LIMIT;i++){is(CLEAR,answer(FAILED),"unread");do action=see(PAGE);while(action==NONE);is(CHECK,action,"tried again");}is(COVER,answer(FAILED),"nor does it excuse an address that is never given");ok(g.gaveUp()&&g.trust()==YoutubeGuard.GOOD,"without touching what is known of the look");
+  start(YoutubeGuard.BAD);g.policy(ShortsMode.ADDRESS);is(CHECK,see(PAGE),"nor does a failed one");
  }
 }

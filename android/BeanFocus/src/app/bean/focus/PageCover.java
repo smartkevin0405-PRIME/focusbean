@@ -15,9 +15,10 @@ final class PageCover {
  PageCover(AccessibilityService s,Buttons b){service=s;buttons=b;manager=(WindowManager)s.getSystemService(android.content.Context.WINDOW_SERVICE);}
  boolean shown(){return view!=null;}
 
- void show(Rect page,int what,boolean offerChrome){
-  if(page.isEmpty())return;
-  if(view!=null&&kind==what&&chrome==offerChrome){if(!area.equals(page)){area.set(page);place();View same=view;manager.updateViewLayout(same,params);same.post(()->align(same));}return;}
+ /** Returns true when a new note was put over the page. */
+ boolean show(Rect page,int what,boolean offerChrome){
+  if(page.isEmpty())return false;
+  if(view!=null&&kind==what&&chrome==offerChrome){if(!area.equals(page)){area.set(page);place();View same=view;manager.updateViewLayout(same,params);same.post(()->align(same));}return false;}
   View old=view;view=null;area.set(page);kind=what;chrome=offerChrome;
   params=new WindowManager.LayoutParams(1,1,WindowManager.LayoutParams.TYPE_ACCESSIBILITY_OVERLAY,WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE|WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL|WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN|WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS,PixelFormat.OPAQUE);
   params.gravity=Gravity.TOP|Gravity.LEFT;params.setTitle("집중콩 유튜브 가림막");
@@ -28,7 +29,7 @@ final class PageCover {
   // Some phones still shift overlays; correct the distance once the real position is known.
   panel.addOnLayoutChangeListener((v,l,t,r,b,ol,ot,or,ob)->v.post(()->align(v)));
   // The new note goes up before the old one comes down, so the page never shows between them.
-  try{manager.addView(panel,params);view=panel;}finally{remove(old);}
+  try{manager.addView(panel,params);view=panel;return true;}finally{remove(old);}
  }
  void hide(){View old=view;view=null;remove(old);}
  private void remove(View old){if(old!=null)try{manager.removeViewImmediate(old);}catch(RuntimeException ignored){}}
