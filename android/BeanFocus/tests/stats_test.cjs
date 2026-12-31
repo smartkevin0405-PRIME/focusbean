@@ -9,3 +9,8 @@ assert.equal(s.compare([day()],[day()],'game').percent,null);assert.equal(s.fmt(
 console.log('Statistics: period alignment, missing data, coverage, unknown classification, lecture exclusion, zero baseline passed');
 
 assert.deepEqual(s.composition([day({game:null})]),[]);let parts=s.composition([day({lecture:60000,leisure:120000,unknown:30000,game:90000})]);assert.equal(parts.reduce((a,b)=>a+b.value,0),300000);assert.equal(parts.length,4);console.log('Statistics composition: missing data and category totals passed');
+const lock=(minutes,met)=>day({focus:minutes==null?null:minutes*60000,met});let f=s.focusSummary([lock(60,true),lock(0,false)],[lock(30,false),lock(10,false)]);
+assert.deepEqual([f.time,f.days,f.change],['1시간 0분','1일 / 2일','이전보다 20분 많음']);
+f=s.focusSummary([lock(null),lock(50,false)],[lock(null),lock(null)]);assert.equal(f.days,'0일 / 1일');assert(f.change.includes('비교 보류'));
+assert(!s.focusSummary([lock(null)],[]).ok);assert(s.known(day({focus:0}),'focus')&&!s.known(day({focus:null}),'focus')&&!s.known(day({game:null}),'game'));
+console.log('Statistics focus locks: totals, goal days, missing history and comparison passed');

@@ -305,7 +305,7 @@ public class FocusService extends AccessibilityService {
  }
  private void sampleExternal(){
   beat=SystemClock.elapsedRealtime();checks++;if(dumpExpires>0&&beat>dumpExpires){dump="";dumpPackage="";dumpExpires=0;}safe("브라우저 목록",()->catalog.refresh());
-  safe("예약 잠금",()->ScheduleAlarm.start(this));safe("예약 알람",()->ScheduleAlarm.sync(this));safe("집중 기록",()->FocusHistory.beat(this));safe("위젯 갱신",()->FocusWidget.refresh(this,false));
+  safe("예약 잠금",()->ScheduleAlarm.start(this));safe("예약 알람",()->ScheduleAlarm.sync(this));safe("잠금 알림",()->LockNotice.tick(this));safe("집중 기록",()->FocusHistory.beat(this));safe("위젯 갱신",()->FocusWidget.refresh(this,false));
   if(beat-reportAt>30000||youtubeState.isEmpty()){youtubeState=AppCatalog.youtubeStatus(this);NetworkTime.now();reportAt=beat;}
   safe("삼성 인터넷 차단 목록",()->SamsungContentBlocker.sync(this));
   if(!awake()){shield.hide();sampleWeb(null);return;}

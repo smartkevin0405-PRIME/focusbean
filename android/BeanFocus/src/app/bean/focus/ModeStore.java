@@ -25,6 +25,14 @@ final class ModeStore {
  static int result(Context c,ShortsMode m){return ModeResults.result(results(c),m);}
  static void mark(Context c,ShortsMode m,int result,String detail){Prefs.get(c).edit().putString(RESULTS,ModeResults.mark(results(c),m,result,detail)).apply();}
 
+ static void write(Context c,BackupFormat.Sink out) throws java.io.IOException {out.setting(MODE,mode(c).id);out.setting(RESULTS,results(c));out.setting(CHROME,moveToChrome(c)?"1":"0");}
+ static void restore(Context c,java.util.Map<String,String> saved){
+  SharedPreferences.Editor e=Prefs.get(c).edit();
+  if(saved.containsKey(RESULTS))e.putString(RESULTS,saved.get(RESULTS));
+  if(saved.containsKey(CHROME))e.putBoolean(CHROME,"1".equals(saved.get(CHROME)));
+  e.apply();if(saved.containsKey(MODE))choose(c,ShortsMode.of(saved.get(MODE)));
+ }
+
  /** What the phone still needs before the chosen mode can work; empty when nothing is missing. */
  static String missing(Context c,ShortsMode m){
   if(m==ShortsMode.ASSIST)return Build.VERSION.SDK_INT<31?"Android 12부터 쓸 수 있는 모드예요":AssistPage.chosen(c)?"":"기본 디지털 어시스턴트 앱을 집중콩으로 바꿔 주세요";

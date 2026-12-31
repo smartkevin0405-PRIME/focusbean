@@ -56,6 +56,23 @@ public class FocusPlanStateTest {
   check(ScheduleStore.tick(c,LocalDateTime.ofInstant(Instant.ofEpochMilli(alarm),zone))==50,"the alarm starts the full lock");
   SystemClock.now+=60*MINUTE;
   check(total(c)-before==50*MINUTE,"a phone left alone gets the full time");
+  // A schedule moved to another time counts as a new one for that day.
+  LocalDateTime fifth=monday.plusDays(28);ScheduleStore.delete(c,8);ScheduleStore.delete(c,9);
+  ScheduleStore.save(c,e,fifth.minusHours(1));check(ScheduleStore.tick(c,fifth)==50,"morning run");SystemClock.now+=50*MINUTE;
+  ScheduleRules.Entry moved=new ScheduleRules.Entry(7,1,14*60,50,true);
+  check(ScheduleStore.save(c,moved,fifth.plusHours(2))==ScheduleStore.Saved.OK&&ScheduleStore.tick(c,fifth.plusHours(5))==50,"moved to the afternoon, runs the same day");SystemClock.now+=50*MINUTE;
+  check(ScheduleStore.tick(c,fifth.plusHours(5).plusMinutes(49))==0,"and only once");
+  LocalDateTime sixth=monday.plusDays(35);
+  check(ScheduleStore.save(c,moved,sixth.plusHours(5).plusMinutes(5))==ScheduleStore.Saved.FROM_NEXT_TIME,"saved inside its window by mistake");
+  check(ScheduleStore.save(c,new ScheduleRules.Entry(7,1,16*60,50,true),sixth.plusHours(5).plusMinutes(6))==ScheduleStore.Saved.OK&&ScheduleStore.tick(c,sixth.plusHours(7))==50,"the corrected time runs the same day");SystemClock.now+=50*MINUTE;
+  // Releasing any lock early also releases the schedule that is open at that moment.
+  LocalDateTime seventh=monday.plusDays(42);ScheduleStore.save(c,new ScheduleRules.Entry(7,1,9*60,90,true),seventh.minusHours(1));
+  FocusLock.start(c,30);check(!ScheduleStore.release(c,seventh),"not before the wait is over");
+  FocusLock.request(c);SystemClock.now+=10*MINUTE;
+  check(ScheduleStore.release(c,seventh.plusMinutes(5))&&ScheduleStore.tick(c,seventh.plusMinutes(5))==0,"no new lock right after an early release");
+  check(ScheduleStore.tick(c,seventh.plusDays(7))==90,"next week runs again");SystemClock.now+=90*MINUTE;
+  FocusLock.start(c,30);SystemClock.now+=30*MINUTE;LocalDateTime ninth=monday.plusDays(56);
+  check(ScheduleStore.release(c,ninth)&&ScheduleStore.tick(c,ninth)==90,"a lock that ran out by itself uses up nothing");SystemClock.now+=90*MINUTE;
   System.out.println("Focus history and schedules: "+n+" checks passed (in-memory Android API fakes)");
  }
 }

@@ -87,6 +87,9 @@ assert 'activity.runSamsungCheck()' in card
 # Main screen tabs: every card belongs to a tab page; nothing is added to a shared long body.
 main_src = (src / 'MainActivity.java').read_text(encoding='utf-8-sig')
 assert 'showTab(' in main_src and 'body.addView' not in main_src and 'page.addView(c,p)' in main_src
+# The blocking tab keeps its explanations folded; a long text put there in full would be a wall again.
+blocking = ''.join(p.split('page=pages[')[0] for p in main_src[main_src.index('private void build(){'):main_src.index('private void showTab(')].split('page=pages[TAB_BLOCK]')[1:])
+assert blocking.count('note(c,') == 6 and all(len(t) < 60 for t in re.findall(r'text\("([^"]*)"', blocking))
 blocker = (src / 'SamsungContentBlocker.java').read_text(encoding='utf-8-sig')
 assert 'ShortsFilterRules.announce(' in blocker and 'samsung_blocker_notified_wall' in blocker
 # Personal development setup must remain explicit, including when accessibility is disconnected.
@@ -111,6 +114,18 @@ assert 'QUERY_ALL_PACKAGES' in manifest and 'WRITE_SECURE_SETTINGS' not in manif
 beat = body('void sampleExternal(')
 assert 'ScheduleAlarm.start(this)' in beat and 'ScheduleAlarm.sync(this)' in beat
 assert '<receiver android:name=".ScheduleAlarm" android:exported="false"/>' in manifest
+# The end of a lock is told even while the phone sleeps; an early release goes through the schedules.
+assert 'LockNotice.tick(this)' in beat and '<receiver android:name=".LockNotice" android:exported="false"/>' in manifest
+assert 'ScheduleStore.release(this)' in main_src and 'FocusLock.release(' not in main_src
+# A backup is complete: every table of the database, checked before the old records go, and never during a lock.
+database = (src / 'AnalyticsDb.java').read_text(encoding='utf-8-sig')
+layout = {t: [c.split()[0] for c in re.sub(r',PRIMARY KEY\(.*', '', cols).split(',')] for t, cols in re.findall(r'CREATE TABLE (\w+)\((.*?)\)"', database)}
+carried = {m[0]: re.findall(r'"(\w+)"', m[1]) for m in re.findall(r'new Table\("(\w+)","[LRDS]+",([^)]*)\)', (src / 'BackupFormat.java').read_text(encoding='utf-8-sig'))}
+assert {t: [c for c in cols if c != 'id' or t in ('channels', 'channel_alias')] for t, cols in layout.items()} == carried, (layout, carried)
+assert "=='R'?Double.toString(c.getDouble(i))" in database  # Android's getString keeps six digits only
+backup = (src / 'BackupCard.java').read_text(encoding='utf-8-sig')
+assert backup.index('BackupFormat.Info info=read(file,null);\n    return') < backup.index('AnalyticsDb.get(app).restore(')
+assert 'if(FocusLock.active(activity))' in backup[backup.index('private void restore('):]
 assert 'android.permission.USE_EXACT_ALARM"' in manifest and 'android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"' in manifest
 # The lecture screen survives split screen, folding and dark mode, and reopens its page after a restart.
 android = '{http://schemas.android.com/apk/res/android}'
