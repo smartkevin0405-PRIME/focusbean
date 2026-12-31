@@ -47,6 +47,15 @@ public class FocusPlanStateTest {
   check(ScheduleStore.tick(c,monday.plusDays(21))==90,"overlap locks the longest");
   FocusLock.request(c);SystemClock.now+=10*MINUTE;FocusLock.release(c);
   check(ScheduleStore.tick(c,monday.plusDays(21).plusMinutes(10))==0,"the covered window does not relock");
+  // A phone that sleeps from 08:00 and is woken only by the alarm.
+  check(ScheduleStore.delete(c,8)&&ScheduleStore.delete(c,9)&&ScheduleStore.wakeAt(c)==-1,"no schedule, no alarm");
+  ZoneId zone=ZoneId.of("Asia/Seoul");LocalDateTime nine=monday.plusDays(28);long before=total(c);
+  ScheduleStore.save(c,new ScheduleRules.Entry(10,1,9*60,50,true),nine.minusHours(1));
+  long alarm=ScheduleStore.wakeAt(c,nine.minusHours(1),zone);
+  check(alarm==nine.atZone(zone).toInstant().toEpochMilli(),"alarm at the start");
+  check(ScheduleStore.tick(c,LocalDateTime.ofInstant(Instant.ofEpochMilli(alarm),zone))==50,"the alarm starts the full lock");
+  SystemClock.now+=60*MINUTE;
+  check(total(c)-before==50*MINUTE,"a phone left alone gets the full time");
   System.out.println("Focus history and schedules: "+n+" checks passed (in-memory Android API fakes)");
  }
 }

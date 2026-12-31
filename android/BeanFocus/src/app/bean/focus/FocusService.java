@@ -55,6 +55,10 @@ public class FocusService extends AccessibilityService {
 
  private final BroadcastReceiver packageReceiver=new BroadcastReceiver(){public void onReceive(Context c,Intent i){safe("패키지 변경",()->{if(catalog!=null)catalog.invalidate();if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())&&i.getData()!=null)SamsungContentBlocker.browserChanged(i.getData().getSchemeSpecificPart());if(Intent.ACTION_PACKAGE_ADDED.equals(i.getAction())&&!i.getBooleanExtra(Intent.EXTRA_REPLACING,false)&&FocusLock.active(FocusService.this)&&i.getData()!=null){String pkg=i.getData().getSchemeSpecificPart();if(pkg!=null){android.content.SharedPreferences p=Prefs.get(FocusService.this);String id=p.getString("lock_id","");if(!id.isEmpty())p.edit().putStringSet("lock_new_pkgs",NewPackageLedger.add(p.getStringSet("lock_new_pkgs",Collections.emptySet()),p.getString("lock_new_pkgs_id",""),id,pkg)).putString("lock_new_pkgs_id",id).apply();}}});}};
  static boolean connected(){return current!=null;}
+ /** Accessibility is switched on in Android's settings; the service may still be starting or have stopped. */
+ static boolean allowed(Context c){String enabled=android.provider.Settings.Secure.getString(c.getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);return enabled!=null&&enabled.contains(c.getPackageName()+"/");}
+ /** Blocking or a switched-on schedule depends on this service. */
+ static boolean needed(Context c){if(Prefs.enabled(c))return true;for(ScheduleRules.Entry e:ScheduleStore.load(c))if(e.enabled)return true;return false;}
  /** Whether Android treats this service as an accessibility tool (declared as a trial for Samsung Browser 30). */
  private String toolState(){
   if(Build.VERSION.SDK_INT<31)return "";android.accessibilityservice.AccessibilityServiceInfo info=getServiceInfo();
@@ -62,9 +66,9 @@ public class FocusService extends AccessibilityService {
  }
  static String diagnostics(Context c){
   String samsung=SamsungContentBlocker.diagnostics(c);
-  if(current==null){String enabled=android.provider.Settings.Secure.getString(c.getContentResolver(),android.provider.Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);boolean allowed=enabled!=null&&enabled.contains(c.getPackageName()+"/");return (allowed?"접근성 설정은 켜짐 · 서비스 연결은 확인 안 됨. 접근성을 껐다 켜주세요.":"접근성 설정에서 집중콩을 켜주세요.")+"\n"+samsung;}
+  if(current==null)return (allowed(c)?"접근성 설정은 켜짐 · 서비스 연결은 확인 안 됨. 접근성을 껐다 켜주세요.":"접근성 설정에서 집중콩을 켜주세요.")+"\n"+samsung;
   FocusService s=current;long age=Math.max(0,(SystemClock.elapsedRealtime()-s.beat)/1000);
-  return "서비스 연결됨 · 점검 "+age+"초 전\n마지막 감지: "+s.browserState+"\n설정 가드: "+s.guardState+s.toolState()+"\n이번 잠금 새 앱: "+s.newPackageCount()+"개\n"+NetworkTime.status+"\n"+ShortcutCheck.last+"\n창: "+s.windowState+"\n이동: "+s.globalState+"\n점검 "+s.checks+"회 · 이벤트 "+s.events+"회 · 이동 요청 전달 "+s.blocks+"회\n브라우저 검사 "+s.browserScans+"회 · 웹 보조 검사 "+s.playerScans+"회\n검사 시간 최근/평균/최대 "+s.lastBrowserMs+"/"+(s.browserScans==0?0:s.totalBrowserMs/s.browserScans)+"/"+s.maxBrowserMs+"ms (페이지 로딩 시간 아님)\n"+s.youtubeState+"\n"+samsung+(s.errors>0?"\n복구한 오류 "+s.errors+"회 · "+s.errorState:"");
+  return "서비스 연결됨 · 점검 "+age+"초 전\n마지막 감지: "+s.browserState+"\n설정 가드: "+s.guardState+s.toolState()+"\n이번 잠금 새 앱: "+s.newPackageCount()+"개\n"+NetworkTime.status+"\n"+ScheduleAlarm.diagnostics(c)+"\n"+ShortcutCheck.last+"\n창: "+s.windowState+"\n이동: "+s.globalState+"\n점검 "+s.checks+"회 · 이벤트 "+s.events+"회 · 이동 요청 전달 "+s.blocks+"회\n브라우저 검사 "+s.browserScans+"회 · 웹 보조 검사 "+s.playerScans+"회\n검사 시간 최근/평균/최대 "+s.lastBrowserMs+"/"+(s.browserScans==0?0:s.totalBrowserMs/s.browserScans)+"/"+s.maxBrowserMs+"ms (페이지 로딩 시간 아님)\n"+s.youtubeState+"\n"+samsung+(s.errors>0?"\n복구한 오류 "+s.errors+"회 · "+s.errorState:"");
  }
  private int newPackageCount(){android.content.SharedPreferences p=Prefs.get(this);String id=p.getString("lock_id","");return FocusLock.active(this)&&!id.isEmpty()&&id.equals(p.getString("lock_new_pkgs_id",""))?p.getStringSet("lock_new_pkgs",Collections.emptySet()).size():0;}
  private void safe(String phase,Runnable work){try{work.run();}catch(RuntimeException e){String failure=phase+" · "+e.getClass().getSimpleName();if(Looper.myLooper()==Looper.getMainLooper()){errors++;errorState=failure;}else handler.post(()->{errors++;errorState=failure;});}}
@@ -291,13 +295,9 @@ public class FocusService extends AccessibilityService {
    else browserState=p+"\n"+r.diagnostic();
   }finally{root.recycle();}
  }
- private void scheduledLock(){
-  int minutes=ScheduleStore.tick(this);if(minutes<=0)return;reload();
-  Toast.makeText(this,"집중콩 · 예약 집중 잠금 "+minutes+"분 시작"+(ShortcutCheck.check(this).registered?"\n접근성 바로가기를 꺼 주세요":""),Toast.LENGTH_LONG).show();
- }
  private void sampleExternal(){
   beat=SystemClock.elapsedRealtime();checks++;if(dumpExpires>0&&beat>dumpExpires){dump="";dumpPackage="";dumpExpires=0;}safe("브라우저 목록",()->catalog.refresh());
-  safe("예약 잠금",()->scheduledLock());safe("집중 기록",()->FocusHistory.beat(this));safe("위젯 갱신",()->FocusWidget.refresh(this,false));
+  safe("예약 잠금",()->ScheduleAlarm.start(this));safe("예약 알람",()->ScheduleAlarm.sync(this));safe("집중 기록",()->FocusHistory.beat(this));safe("위젯 갱신",()->FocusWidget.refresh(this,false));
   if(beat-reportAt>30000||youtubeState.isEmpty()){youtubeState=AppCatalog.youtubeStatus(this);NetworkTime.now();reportAt=beat;}
   safe("삼성 인터넷 차단 목록",()->SamsungContentBlocker.sync(this));
   if(!awake()){shield.hide();sampleWeb(null);return;}
@@ -338,7 +338,7 @@ public class FocusService extends AccessibilityService {
  }
 
  @Override public void onInterrupt(){clickToken++;cancelBrowserScan();browserBudget.reset();stopWeb();if(shield!=null)safe("가림 해제",()->shield.hide());}
- private void cleanup(){recentClose.cancel();shieldOwners.clear();dump="";dumpPackage="";dumpExpires=0;dumpUntil=0;handler.removeCallbacksAndMessages(null);clickToken++;if(shield!=null)safe("가림 해제",()->shield.hide());GrowthTracker oldGrowth=growth;TelemetrySession oldSession=webSession;writeRecord("관측 정리",()->{if(oldGrowth!=null)oldGrowth.stop();if(oldSession!=null)oldSession.stop();});if(recordThread!=null){recordThread.quitSafely();recordThread=null;recordHandler=null;}if(receiverRegistered){safe("앱 감지 해제",()->unregisterReceiver(packageReceiver));receiverRegistered=false;}if(current==this)current=null;}
+ private void cleanup(){recentClose.cancel();shieldOwners.clear();dump="";dumpPackage="";dumpExpires=0;dumpUntil=0;handler.removeCallbacksAndMessages(null);clickToken++;if(shield!=null)safe("가림 해제",()->shield.hide());GrowthTracker oldGrowth=growth;TelemetrySession oldSession=webSession;writeRecord("관측 정리",()->{if(oldGrowth!=null)oldGrowth.stop();if(oldSession!=null)oldSession.stop();});if(recordThread!=null){recordThread.quitSafely();recordThread=null;recordHandler=null;}if(receiverRegistered){safe("앱 감지 해제",()->unregisterReceiver(packageReceiver));receiverRegistered=false;}if(current==this)current=null;safe("위젯 갱신",()->FocusWidget.refresh(this,true));}
  @Override public boolean onUnbind(Intent i){cleanup();return super.onUnbind(i);}
  @Override public void onDestroy(){cleanup();super.onDestroy();}
 }

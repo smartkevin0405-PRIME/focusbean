@@ -28,6 +28,16 @@ public class ScheduleRulesTest {
   check(new ScheduleRules.Entry(5,31,540,50,true).label().equals("평일 · 09:00 · 50분"),"weekday label");
   Set<String> pruned=ScheduleRules.prune(new HashSet<>(Arrays.asList("1@2026-12-19","1@2026-12-20","1@2026-12-21")),monday.toLocalDate());
   check(pruned.size()==2&&!pruned.contains("1@2026-12-19"),"old keys pruned");
+  // When the phone must be awake: at the start, or when a lock that is already running ends.
+  LocalDateTime week=monday.plusDays(7);
+  check(ScheduleRules.wake(list,monday.minusHours(1),null,none).equals(monday),"wakes when the window opens");
+  check(ScheduleRules.wake(list,monday,null,none).equals(week),"does not wait again for a window that is open");
+  check(ScheduleRules.wake(list,monday.minusHours(1),null,new HashSet<>(Collections.singleton("1@2026-12-21"))).equals(week),"skips a used window");
+  check(ScheduleRules.wake(list,monday.minusMinutes(10),monday.plusMinutes(20),none).equals(monday.plusMinutes(20)),"waits for a running lock to end");
+  check(ScheduleRules.wake(list,monday.minusMinutes(10),monday.plusMinutes(50),none).equals(week),"nothing is left after a lock that covers the window");
+  check(ScheduleRules.wake(Collections.singletonList(night),LocalDateTime.of(2026,12,22,0,5),LocalDateTime.of(2026,12,22,0,10),none).equals(LocalDateTime.of(2026,12,22,0,10)),"yesterday's window counts after midnight");
+  check(ScheduleRules.wake(Arrays.asList(night,e),monday.minusHours(1),null,none).equals(monday),"earliest of several");
+  check(ScheduleRules.wake(Collections.singletonList(new ScheduleRules.Entry(6,1,9*60,50,false)),monday.minusHours(1),null,none)==null,"disabled needs no alarm");
   System.out.println("Schedule rules: "+n+" checks passed");
  }
 }
