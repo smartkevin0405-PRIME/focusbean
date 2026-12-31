@@ -25,6 +25,8 @@ public class ShortsFilterRulesTest {
   for(String off1:new String[]{"https://m.youtube.com/shorts/abc","https://m.youtube.com/youtubei/v1/reel/reel_item_watch"})ok(!blocks(off,off1));
   // Never a whole-domain or document-wide rule; cosmetic rules stay on YouTube.
   for(String rule:on){ok(!rule.equals("||youtube.com^")&&!rule.equals("||youtube.com/")&&!rule.contains("$"));if(rule.contains("##"))ok(rule.startsWith("youtube.com##")&&!rule.contains(":has"));}
+  // The copy for other blocker apps carries the same rules and nothing else.
+  ok(Arrays.asList(ShortsFilterRules.plain().split("\n")).equals(on));
   ok(ShortsFilterRules.changed(-1,true));ok(ShortsFilterRules.changed(-1,false));ok(ShortsFilterRules.changed(0,true));ok(ShortsFilterRules.changed(1,false));ok(!ShortsFilterRules.changed(1,true));ok(!ShortsFilterRules.changed(0,false));
   // Re-announce on state change, at first sync, and once the interval passes; not on every beat.
   long h=ShortsFilterRules.REANNOUNCE_MS;ok(ShortsFilterRules.announce(-1,true,0,5));ok(ShortsFilterRules.announce(1,false,1000,1001));

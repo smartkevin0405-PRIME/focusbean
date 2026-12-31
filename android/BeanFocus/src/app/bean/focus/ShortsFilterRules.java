@@ -23,6 +23,13 @@ final class ShortsFilterRules {
   for(String rule:HIDE)out.append(rule).append('\n');
   return out.toString();
  }
+ /** The same rules without comments, for the user rules of a blocker app that Samsung has registered. */
+ static String plain(){
+  StringBuilder out=new StringBuilder();
+  for(String rule:BLOCK)out.append(rule).append('\n');
+  for(String rule:HIDE)out.append(rule).append('\n');
+  return out.toString();
+ }
  /** last: -1 never sent in this process, 0 off, 1 on. */
  static boolean changed(int last,boolean active){return last!=(active?1:0);}
  /** Repeat the update notice so Samsung Internet re-reads the list after its own updates or restarts. */
