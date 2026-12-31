@@ -87,6 +87,9 @@ assert 'activity.runSamsungCheck()' in card
 # Main screen tabs: every card belongs to a tab page; nothing is added to a shared long body.
 main_src = (src / 'MainActivity.java').read_text(encoding='utf-8-sig')
 assert 'showTab(' in main_src and 'body.addView' not in main_src and 'page.addView(c,p)' in main_src
+# The blocking tab keeps its explanations folded; a long text put there in full would be a wall again.
+blocking = ''.join(p.split('page=pages[')[0] for p in main_src[main_src.index('private void build(){'):main_src.index('private void showTab(')].split('page=pages[TAB_BLOCK]')[1:])
+assert blocking.count('note(c,') == 6 and all(len(t) < 60 for t in re.findall(r'text\("([^"]*)"', blocking))
 blocker = (src / 'SamsungContentBlocker.java').read_text(encoding='utf-8-sig')
 assert 'ShortsFilterRules.announce(' in blocker and 'samsung_blocker_notified_wall' in blocker
 # Personal development setup must remain explicit, including when accessibility is disconnected.

@@ -93,7 +93,6 @@ public class MainActivity extends Activity {
   note(c,"잠금을 시작한 뒤 설치한 앱을 막습니다.","잠금 시작 시각과 앱의 최초 설치 시각을 비교해 새 일반 앱을 제한합니다. 시스템 앱과 전화·긴급 기능은 제외합니다.");
   otherProfilesSwitch=new Switch(this);otherProfilesSwitch.setText("잠금 중 다른 프로필 앱도 차단");otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));c.addView(otherProfilesSwitch);otherProfilesSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("block_other_profiles",on).apply();FocusService.reload();});
   note(c,"업무 프로필 같은 다른 공간의 앱을 막습니다.","조회할 수 없는 다른 프로필 앱의 창을 차단합니다. 보안 폴더의 창·이벤트 자체가 보이지 않으면 차단할 수 없습니다. 전화·긴급 기능은 제외합니다.");
-  c.addView(text("이 옵션은 미지원 브라우저만 제한합니다. 삼성 인터넷 등 지원 브라우저에서 유튜브 도메인만 읽히거나 주소창이 숨겨진 경우, 화면 안 링크로 유튜브인지 확인한 뒤 쇼츠 플레이어 버튼 배치를 확인합니다. 주소·쇼츠 링크·플레이어 신호를 모두 읽지 못하면 감지가 누락될 수 있습니다. 일반 유튜브는 도메인만 보인다는 이유로 차단하지 않습니다. 삼성 브라우저가 페이지를 보여주지 않으면 잠금 중에는 유튜브 전체를 가리고, 주소까지 읽히지 않으면 미지원 브라우저처럼 제한합니다. 다른 사이트 주소가 읽히거나 설정 화면일 때는 제한하지 않습니다.",12,Color.GRAY));
   page=pages[TAB_LOCK];c=card();c.addView(text("집중 잠금 · 조기 해제는 10분 뒤",20,Color.rgb(29,60,49)));
   lockStatus=text("",16,Color.DKGRAY);c.addView(lockStatus);
   c.addView(text("먼저 게임과 쇼츠 차단을 설정하세요. 잠금 중에는 차단 스위치와 게임 목록을 바꿀 수 없습니다. 정해진 시간이 끝나면 설정 잠금이 풀리며, 기존 차단은 유지됩니다.",14,Color.DKGRAY));
