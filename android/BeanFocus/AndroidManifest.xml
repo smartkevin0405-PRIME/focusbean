@@ -9,6 +9,8 @@
   <!-- Wakes the phone when a scheduled lock is due. Android 12 only knows the older permission. -->
   <uses-permission android:name="android.permission.USE_EXACT_ALARM" />
   <uses-permission android:name="android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32" />
+  <!-- Says when a scheduled lock starts and when a lock ends. -->
+  <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
   <!-- Samsung Internet content blocker permission; AdGuard and Adblock Plus declare it too. -->
   <uses-permission android:name="com.samsung.android.sbrowser.permission.CONTENTBLOCKER" />
   <queries>
@@ -29,6 +31,7 @@
       <meta-data android:name="android.appwidget.provider" android:resource="@xml/widget_info"/>
     </receiver>
     <receiver android:name=".ScheduleAlarm" android:exported="false"/>
+    <receiver android:name=".LockNotice" android:exported="false"/>
     <!-- Split screen, folding, dark mode and keyboards must not reload the lecture being watched. -->
     <activity android:name=".StudyActivity" android:exported="false" android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboard|keyboardHidden|navigation|uiMode"/>
     <activity android:name=".UpdateActivity" android:exported="false"/>

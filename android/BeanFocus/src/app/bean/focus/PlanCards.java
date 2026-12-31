@@ -89,7 +89,7 @@ final class PlanCards {
    ScheduleStore.Saved saved=ScheduleStore.save(activity,entry,LocalDateTime.now());
    if(saved==ScheduleStore.Saved.FROM_NEXT_TIME)Toast.makeText(activity,"이미 지난 시작 시각이라 다음 예약부터 적용돼요",Toast.LENGTH_LONG).show();
    else if(saved==ScheduleStore.Saved.OK&&entry.enabled&&!FocusService.connected())Toast.makeText(activity,"저장했어요. 접근성을 연결해야 자동으로 시작돼요",Toast.LENGTH_LONG).show();
-   ScheduleAlarm.sync(activity);dialog.dismiss();refresh();
+   ScheduleAlarm.sync(activity);dialog.dismiss();refresh();LockNotice.offer(activity);
   }));
   dialog.show();
  }

@@ -40,6 +40,28 @@ final class AnalyticsDb extends SQLiteOpenHelper {
  synchronized void growth(long ms,long now){long at=now-ms;while(at<now){LocalDate date=Instant.ofEpochMilli(at).atZone(ZoneId.systemDefault()).toLocalDate();long end=Math.min(now,date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());growthDay(end-at,date.toString());at=end;}}
  private void growthDay(long ms,String key){SQLiteDatabase d=getWritableDatabase();long old=0;int formula=Prefs.get(context).getInt("xp_next",0);try(Cursor c=d.rawQuery("SELECT ms,formula FROM growth WHERE day=?",new String[]{key})){if(c.moveToFirst()){old=c.getLong(0);formula=c.getInt(1);}}ContentValues v=new ContentValues();v.put("day",key);v.put("ms",old+ms);v.put("formula",formula);v.put("xp",XpMath.value(formula,(old+ms)/60000.0));d.insertWithOnConflict("growth",null,v,SQLiteDatabase.CONFLICT_REPLACE);}
  synchronized void replaceGameDays(Map<String,Map<String,Long>> byDay,Set<String> covered){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{for(String day:covered){d.delete("game_daily","day=?",new String[]{day});ContentValues cov=new ContentValues();cov.put("day",day);d.insertWithOnConflict("game_coverage",null,cov,SQLiteDatabase.CONFLICT_REPLACE);Map<String,Long> rows=byDay.get(day);if(rows!=null)for(Map.Entry<String,Long> row:rows.entrySet()){ContentValues v=new ContentValues();v.put("day",day);v.put("pkg",row.getKey());v.put("ms",row.getValue());d.insertWithOnConflict("game_daily",null,v,SQLiteDatabase.CONFLICT_REPLACE);}}d.setTransactionSuccessful();}finally{d.endTransaction();}}
+ synchronized void export(BackupFormat.Sink out) throws java.io.IOException {
+  for(BackupFormat.Table t:BackupFormat.TABLES)try(Cursor c=getReadableDatabase().rawQuery("SELECT "+android.text.TextUtils.join(",",t.columns)+" FROM "+t.name,null)){
+   while(c.moveToNext()){String[] row=new String[t.columns.length];for(int i=0;i<row.length;i++)row[i]=c.getString(i);out.row(t,row);}
+  }
+ }
+ interface Source {void rows(BackupFormat.Sink into) throws java.io.IOException;}
+ /** Replaces all records, or none when anything goes wrong on the way. */
+ synchronized void restore(Source source) throws java.io.IOException {
+  SQLiteDatabase d=getWritableDatabase();Map<String,SQLiteStatement> inserts=new HashMap<>();d.beginTransaction();
+  try{
+   for(BackupFormat.Table t:BackupFormat.TABLES){d.delete(t.name,null,null);inserts.put(t.name,d.compileStatement("INSERT OR REPLACE INTO "+t.name+"("+android.text.TextUtils.join(",",t.columns)+") VALUES("+t.types.replaceAll("(?<=.)(?=.)",",").replaceAll("[A-Z]","?")+")"));}
+   source.rows(new BackupFormat.Sink(){
+    public void setting(String key,String value){}
+    public void row(BackupFormat.Table t,String[] values){
+     SQLiteStatement s=inserts.get(t.name);
+     for(int i=0;i<values.length;i++)switch(t.types.charAt(i)){case 'L':s.bindLong(i+1,Long.parseLong(values[i]));break;case 'R':s.bindDouble(i+1,Double.parseDouble(values[i]));break;default:s.bindString(i+1,values[i]);}
+     s.executeInsert();
+    }
+   });
+   d.setTransactionSuccessful();
+  }finally{d.endTransaction();for(SQLiteStatement s:inserts.values())s.close();}
+ }
  synchronized JSONObject snapshot(){JSONObject out=new JSONObject();SQLiteDatabase d=getReadableDatabase();long end=System.currentTimeMillis(),start=LocalDate.now().minusDays(62).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli();try{
   out.put("now",end);JSONArray formulas=new JSONArray();for(int i=0;i<16;i++)formulas.put(XpMath.name(i));out.put("formulas",formulas);out.put("today",LocalDate.now().toString());out.put("selectedGames",Prefs.games(context).size());out.put("gameImportAt",Prefs.get(context).getLong("stats_game_import",0));out.put("xp",xp());
   JSONArray days=new JSONArray();for(int i=62;i>=0;i--){LocalDate date=LocalDate.now().minusDays(i);long s=date.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli(),e=Math.min(end,date.plusDays(1).atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli());JSONObject row=new JSONObject();row.put("day",date.toString());for(String k:new String[]{"lecture","leisure","unknown","shorts","coverage"})row.put(k,0);JSONArray hours=new JSONArray();for(int h=0;h<24;h++)hours.put(0);row.put("hours",hours);JSONObject channeluse=new JSONObject();row.put("channeluse",channeluse);row.put("game",JSONObject.NULL);row.put("blocks",0);row.put("xp",JSONObject.NULL);row.put("growth",JSONObject.NULL);

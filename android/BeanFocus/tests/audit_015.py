@@ -111,6 +111,17 @@ assert 'QUERY_ALL_PACKAGES' in manifest and 'WRITE_SECURE_SETTINGS' not in manif
 beat = body('void sampleExternal(')
 assert 'ScheduleAlarm.start(this)' in beat and 'ScheduleAlarm.sync(this)' in beat
 assert '<receiver android:name=".ScheduleAlarm" android:exported="false"/>' in manifest
+# The end of a lock is told even while the phone sleeps; an early release goes through the schedules.
+assert 'LockNotice.tick(this)' in beat and '<receiver android:name=".LockNotice" android:exported="false"/>' in manifest
+assert 'ScheduleStore.release(this)' in main_src and 'FocusLock.release(' not in main_src
+# A backup is complete: every table of the database, checked before the old records go, and never during a lock.
+database = (src / 'AnalyticsDb.java').read_text(encoding='utf-8-sig')
+layout = {t: [c.split()[0] for c in re.sub(r',PRIMARY KEY\(.*', '', cols).split(',')] for t, cols in re.findall(r'CREATE TABLE (\w+)\((.*?)\)"', database)}
+carried = {m[0]: re.findall(r'"(\w+)"', m[1]) for m in re.findall(r'new Table\("(\w+)","[LRDS]+",([^)]*)\)', (src / 'BackupFormat.java').read_text(encoding='utf-8-sig'))}
+assert {t: [c for c in cols if c != 'id' or t in ('channels', 'channel_alias')] for t, cols in layout.items()} == carried, (layout, carried)
+backup = (src / 'BackupCard.java').read_text(encoding='utf-8-sig')
+assert backup.index('BackupFormat.Info info=read(file,null);\n    return') < backup.index('AnalyticsDb.get(app).restore(')
+assert 'if(FocusLock.active(activity))' in backup[backup.index('private void restore('):]
 assert 'android.permission.USE_EXACT_ALARM"' in manifest and 'android.permission.SCHEDULE_EXACT_ALARM" android:maxSdkVersion="32"' in manifest
 # The lecture screen survives split screen, folding and dark mode, and reopens its page after a restart.
 android = '{http://schemas.android.com/apk/res/android}'

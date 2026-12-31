@@ -13,17 +13,41 @@ final class ScheduleStore {
 
  /**
   * Adds or replaces (same id) a schedule. A window that is already open is marked used, so saving
-  * can never lock the phone on the spot.
+  * can never lock the phone on the spot. What ran under the old times no longer counts: a schedule
+  * moved to later today starts today.
   */
  static Saved save(Context c,ScheduleRules.Entry entry,LocalDateTime now){
   if(FocusLock.active(c))return Saved.LOCKED;
   List<ScheduleRules.Entry> entries=load(c);int at=index(entries,entry.id);
   if(!entry.valid()||(at<0&&entries.size()>=ScheduleRules.MAX_ENTRIES))return Saved.INVALID;
   if(at<0)entries.add(entry);else entries.set(at,entry);
-  Set<String> used=ScheduleRules.prune(used(c),now.toLocalDate());boolean open=false;
-  for(ScheduleRules.Due d:ScheduleRules.open(entry,now)){used.add(d.key);open=true;}
+  Set<String> used=ScheduleRules.prune(used(c),now.toLocalDate());used.removeIf(key->key.startsWith(entry.id+"@"));
+  List<ScheduleRules.Due> open=ScheduleRules.open(entry,now);for(ScheduleRules.Due d:open)used.add(d.key);
   Prefs.get(c).edit().putString("schedules",ScheduleRules.serialize(entries)).putStringSet("schedule_used",used).apply();
-  return open?Saved.FROM_NEXT_TIME:Saved.OK;
+  return open.isEmpty()?Saved.OK:Saved.FROM_NEXT_TIME;
+ }
+
+ /** Takes over the schedules of a backup. Like saving, this never locks on the spot. */
+ static boolean replace(Context c,String saved,LocalDateTime now){
+  if(FocusLock.active(c))return false;
+  List<ScheduleRules.Entry> entries=ScheduleRules.parse(saved);
+  Prefs.get(c).edit().putString("schedules",ScheduleRules.serialize(entries)).putStringSet("schedule_used",withOpen(new HashSet<String>(),entries,now)).apply();return true;
+ }
+
+ private static Set<String> withOpen(Set<String> used,List<ScheduleRules.Entry> entries,LocalDateTime now){
+  for(ScheduleRules.Entry e:entries)for(ScheduleRules.Due d:ScheduleRules.open(e,now))used.add(d.key);
+  return used;
+ }
+
+ /**
+  * Ends the lock early after the wait. A window that is open now counts as used, whichever lock was
+  * released; otherwise the next tick would lock again at once.
+  */
+ static boolean release(Context c){return release(c,LocalDateTime.now());}
+ static boolean release(Context c,LocalDateTime now){
+  boolean early=FocusLock.active(c);if(!FocusLock.release(c))return false;
+  if(early)Prefs.get(c).edit().putStringSet("schedule_used",withOpen(ScheduleRules.prune(used(c),now.toLocalDate()),load(c),now)).apply();
+  return true;
  }
 
  static boolean delete(Context c,long id){
@@ -37,17 +61,15 @@ final class ScheduleStore {
  /**
   * Starts the lock for an open window and returns its minutes, else 0. Each window starts at most
   * one lock, so an early release is not undone. While another lock runs the window stays unused and
-  * its remainder is locked afterwards.
+  * its remainder is locked when that lock runs out.
   */
  static int tick(Context c){return tick(c,LocalDateTime.now());}
  static int tick(Context c,LocalDateTime now){
   List<ScheduleRules.Entry> entries=load(c);if(entries.isEmpty()||FocusLock.active(c))return 0;
   Set<String> used=used(c);ScheduleRules.Due due=ScheduleRules.due(entries,now,used);
   if(due==null||!FocusLock.start(c,due.minutes))return 0;
-  used=ScheduleRules.prune(used,now.toLocalDate());
   // The longest window was chosen, so this lock covers every other open one too.
-  for(ScheduleRules.Entry e:entries)for(ScheduleRules.Due d:ScheduleRules.open(e,now))used.add(d.key);
-  Prefs.get(c).edit().putStringSet("schedule_used",used).apply();return due.minutes;
+  Prefs.get(c).edit().putStringSet("schedule_used",withOpen(ScheduleRules.prune(used,now.toLocalDate()),entries,now)).apply();return due.minutes;
  }
 
  /** Wall-clock milliseconds at which the phone must be awake for a schedule, or -1. */

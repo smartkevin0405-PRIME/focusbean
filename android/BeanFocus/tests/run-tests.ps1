@@ -34,16 +34,16 @@ function Run-Suite([string]$Name, [string[]]$Sources, [string[]]$Tests) {
 Push-Location $projectRoot
 try {
     Run-Suite 'pure' (Source-Files 'src/app/bean/focus' @('UrlRules', 'BrowserAddress', 'BrowserScanPolicy', 'BlockPolicy', 'DeviceConstants',
-        'UpdateRules', 'WindowPolicy', 'PipDismissTracker', 'RecentClose', 'InstallTimePolicy', 'TimerRules', 'GrowthRules', 'XpMath', 'ShortsFilterRules', 'ApkStrings', 'ScheduleRules', 'GoalRules', 'ConnectionNotice', 'PageLook', 'YoutubeGuard', 'AddressCheck', 'ShortsMode', 'ModeResults', 'DnsRules')) @(
-        'UrlRulesTest', 'BrowserAddressTest', 'BrowserScanPolicyTest', 'BlockPolicyTest', 'WindowPolicyTest', 'UpdateRulesTest', 'RecentCloseTest', 'TimerRulesTest', 'GrowthRulesTest', 'XpMathTest', 'ShortsFilterRulesTest', 'ApkStringsTest', 'SamsungContentBlockerManifestTest', 'ScheduleRulesTest', 'GoalRulesTest', 'ConnectionNoticeTest', 'PageLookTest', 'YoutubeGuardTest', 'AddressCheckTest', 'ShortsModeTest', 'DnsRulesTest')
+        'UpdateRules', 'WindowPolicy', 'PipDismissTracker', 'RecentClose', 'InstallTimePolicy', 'TimerRules', 'GrowthRules', 'XpMath', 'ShortsFilterRules', 'ApkStrings', 'ScheduleRules', 'GoalRules', 'ConnectionNotice', 'BackupFormat', 'PageLook', 'YoutubeGuard', 'AddressCheck', 'ShortsMode', 'ModeResults', 'DnsRules')) @(
+        'UrlRulesTest', 'BrowserAddressTest', 'BrowserScanPolicyTest', 'BlockPolicyTest', 'WindowPolicyTest', 'UpdateRulesTest', 'RecentCloseTest', 'TimerRulesTest', 'GrowthRulesTest', 'XpMathTest', 'ShortsFilterRulesTest', 'ApkStringsTest', 'SamsungContentBlockerManifestTest', 'ScheduleRulesTest', 'GoalRulesTest', 'ConnectionNoticeTest', 'PageLookTest', 'YoutubeGuardTest', 'AddressCheckTest', 'ShortsModeTest', 'DnsRulesTest', 'BackupFormatTest')
     Run-Suite 'state' ((Source-Files 'tests/fakes/android' @('content/Context', 'content/SharedPreferences', 'os/SystemClock', 'os/Build', 'provider/Settings')) +
-        @('tests/fakes/app/bean/focus/Prefs.java') + (Source-Files 'src/app/bean/focus' @('FocusLock', 'TimerRules', 'NetworkTime', 'RemovalAccess',
-        'BlockPolicy', 'BrowserAddress', 'UrlRules', 'DeviceConstants', 'NewPackageLedger', 'ShortcutCheck', 'InstallTimePolicy', 'FocusHistory', 'GoalRules', 'ScheduleRules', 'ScheduleStore'))) @(
-        'FocusLockStateTest', 'RemovalAccessTest', 'LedgerShortcutTest', 'NetworkTimeTest', 'FocusPlanStateTest')
+        @('tests/fakes/app/bean/focus/Prefs.java', 'tests/backup_fakes/app/bean/focus/ModeStore.java') + (Source-Files 'src/app/bean/focus' @('FocusLock', 'TimerRules', 'NetworkTime', 'RemovalAccess',
+        'BlockPolicy', 'BrowserAddress', 'UrlRules', 'DeviceConstants', 'NewPackageLedger', 'ShortcutCheck', 'InstallTimePolicy', 'FocusHistory', 'GoalRules', 'ScheduleRules', 'ScheduleStore', 'LockEnd', 'BackupFormat', 'BackupSettings'))) @(
+        'FocusLockStateTest', 'RemovalAccessTest', 'LedgerShortcutTest', 'NetworkTimeTest', 'FocusPlanStateTest', 'LockEndTest', 'BackupSettingsTest')
     Run-Suite 'alarm' ((Source-Files 'tests/alarm_fakes/android' @('app/AlarmManager', 'app/PendingIntent', 'content/BroadcastReceiver', 'content/Context', 'content/Intent', 'widget/Toast')) +
-        @('tests/alarm_fakes/app/bean/focus/FocusService.java', 'tests/fakes/app/bean/focus/Prefs.java') +
+        @('tests/alarm_fakes/app/bean/focus/FocusService.java', 'tests/alarm_fakes/app/bean/focus/LockNotice.java', 'tests/fakes/app/bean/focus/Prefs.java') +
         (Source-Files 'tests/fakes/android' @('content/SharedPreferences', 'os/SystemClock', 'os/Build', 'provider/Settings')) +
-        (Source-Files 'src/app/bean/focus' @('ScheduleAlarm', 'ScheduleStore', 'ScheduleRules', 'FocusLock', 'TimerRules', 'NetworkTime', 'FocusHistory', 'GoalRules', 'ShortcutCheck', 'DeviceConstants'))) @('ScheduleAlarmTest')
+        (Source-Files 'src/app/bean/focus' @('ScheduleAlarm', 'WakeAlarm', 'ScheduleStore', 'ScheduleRules', 'FocusLock', 'TimerRules', 'NetworkTime', 'FocusHistory', 'GoalRules', 'ShortcutCheck', 'DeviceConstants'))) @('ScheduleAlarmTest')
     Run-Suite 'growth' ((Source-Files 'tests/fakes/android' @('content/Context', 'content/SharedPreferences', 'os/SystemClock')) +
         (Source-Files 'tests/fakes/app/bean/focus' @('Prefs', 'AnalyticsDb')) + (Source-Files 'src/app/bean/focus' @('GrowthTracker', 'GrowthRules'))) @('GrowthTrackerTest')
     Run-Suite 'telemetry' ((Source-Files 'tests/fakes/android' @('content/Context', 'os/SystemClock')) +

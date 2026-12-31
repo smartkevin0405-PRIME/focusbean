@@ -24,8 +24,8 @@ public class MainActivity extends Activity {
  private TextView petStatus,petSpeech;
  private ProgressBar petProgress;
  private PetView petView;
- private final PlanCards plan=new PlanCards(this);private final ModeCard modes=new ModeCard(this);
- private Switch enabledSwitch,shortsSwitch,strictSwitch,guardSwitch,newAppsSwitch,otherProfilesSwitch;
+ private final PlanCards plan=new PlanCards(this);private final BackupCard backup=new BackupCard(this);private final ModeCard modes=new ModeCard(this);
+ private Switch enabledSwitch,shortsSwitch,strictSwitch,guardSwitch,newAppsSwitch,otherProfilesSwitch,noticeSwitch;
  private Button gamesButton,startLockButton,unlockButton,cancelUnlockButton,removalButton,cancelRemovalButton;
  private boolean syncing;
  private final Handler handler=new Handler(Looper.getMainLooper());
@@ -33,7 +33,9 @@ public class MainActivity extends Activity {
  int dp(int n){return (int)(getResources().getDisplayMetrics().density*n+0.5f);}
  @Override public void onCreate(Bundle b){super.onCreate(b); build();if(b==null){widgetStart(getIntent());modeStart(getIntent());}}
  @Override protected void onNewIntent(Intent i){super.onNewIntent(i);setIntent(i);widgetStart(i);modeStart(i);}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);modes.answered(request,result);}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);modes.answered(request,result);backup.answered(request,result,data);}
+ /** The answer may have come from the notice switch, so that shows at once. */
+ @Override public void onRequestPermissionsResult(int request,String[] names,int[] results){super.onRequestPermissionsResult(request,names,results);if(request==LockNotice.ASK)refresh();}
  /** From the test bar over the browser: the mode card, and the question that Android only lets an app's own screen ask. */
  private void modeStart(Intent i){
   if(i==null||(i.getFlags()&Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY)!=0||!(ModeStore.SHOW.equals(i.getAction())||ModeStore.ALLOW_CUT.equals(i.getAction())))return;
@@ -47,6 +49,13 @@ public class MainActivity extends Activity {
  TextView text(String s,int size,int color){TextView t=new TextView(this);t.setText(s);t.setTextSize(size);t.setTextColor(color);t.setPadding(0,dp(6),0,dp(6));return t;}
  LinearLayout card(){LinearLayout c=new LinearLayout(this);c.setOrientation(1);c.setPadding(dp(18),dp(12),dp(18),dp(16));GradientDrawable bg=new GradientDrawable();bg.setColor(Color.WHITE);bg.setCornerRadius(dp(20));c.setBackground(bg);LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(-1,-2);p.bottomMargin=dp(14);page.addView(c,p);return c;}
  Button button(LinearLayout c,String s,View.OnClickListener click){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setTextColor(Color.rgb(36,116,92));b.setOnClickListener(click);c.addView(b,new LinearLayout.LayoutParams(-1,dp(52)));return b;}
+ /** One line that opens the full explanation on a tap, so a page is not a wall of small print. */
+ void note(LinearLayout c,String summary,String detail){
+  TextView head=text(summary+"  ▾",13,Color.rgb(36,116,92)),body=text(detail,12,Color.GRAY);head.setMinHeight(dp(44));head.setGravity(Gravity.CENTER_VERTICAL);body.setVisibility(View.GONE);
+  head.setContentDescription(summary+", 자세히 보기");
+  head.setOnClickListener(v->{boolean show=body.getVisibility()!=View.VISIBLE;body.setVisibility(show?View.VISIBLE:View.GONE);head.setText(summary+(show?"  ▴":"  ▾"));head.setContentDescription(summary+(show?", 접기":", 자세히 보기"));});
+  c.addView(head,new LinearLayout.LayoutParams(-1,-2));c.addView(body);
+ }
  private void build(){
   LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(Color.rgb(245,247,243));
   root.setOnApplyWindowInsetsListener((v,i)->{v.setPadding(i.getSystemWindowInsetLeft(),i.getSystemWindowInsetTop(),i.getSystemWindowInsetRight(),i.getSystemWindowInsetBottom());return i.consumeSystemWindowInsets();});
@@ -75,27 +84,31 @@ public class MainActivity extends Activity {
   c.addView(text("차단 연결 유지 시간을 선택한 수식으로 XP에 반영합니다. 수식 연구실에서 원하는 수식을 고를 수 있습니다. 접근성 연결과 차단이 켜져 있고, 쇼츠 또는 선택한 게임 차단이 설정돼 있어야 적립됩니다. 공부량을 측정하는 기능은 아닙니다. 화면이 꺼진 뒤 기기가 절전 상태라면 일부 시간이 적립되지 않을 수 있습니다.",12,Color.GRAY));
   page=pages[TAB_BLOCK];c=card();Switch enabled=new Switch(this);enabledSwitch=enabled;enabled.setText("차단 켜기");enabled.setTextSize(19);enabled.setPadding(0,dp(12),0,dp(12));enabled.setChecked(Prefs.enabled(this));c.addView(enabled);enabled.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("enabled",on).apply();FocusService.reload();refresh();});
   Switch shorts=new Switch(this);shortsSwitch=shorts;shorts.setText("유튜브 쇼츠 차단");shorts.setChecked(Prefs.get(this).getBoolean("shorts",true));shorts.setPadding(0,dp(12),0,dp(12));c.addView(shorts);shorts.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("shorts",on).apply();FocusService.reload();});
+  note(c,"일반 영상은 그대로 볼 수 있습니다.","경로가 확인된 일반 영상은 허용합니다. 내장 웹 화면에서 새 채널을 만나면 강의/여가 분류를 물어봅니다.");
   strictSwitch=new Switch(this);strictSwitch.setText("잠금 중 미지원 브라우저 제한");strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));c.addView(strictSwitch);strictSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("strict_locked_web",on).apply();FocusService.reload();});
+  note(c,"쇼츠를 확인할 수 없는 브라우저는 홈으로 보냅니다.","미지원 브라우저만 제한합니다. 삼성 인터넷 등 지원 브라우저에서 유튜브 도메인만 읽히거나 주소창이 숨겨진 경우, 화면 안 링크로 유튜브인지 확인한 뒤 쇼츠 플레이어 버튼 배치를 확인합니다. 주소·쇼츠 링크·플레이어 신호를 모두 읽지 못하면 감지가 누락될 수 있습니다. 일반 유튜브는 도메인만 보인다는 이유로 차단하지 않습니다. 삼성 브라우저가 페이지를 보여주지 않으면 잠금 중에는 유튜브 전체를 가리고, 주소까지 읽히지 않으면 미지원 브라우저처럼 제한합니다. 다른 사이트 주소가 읽히거나 설정 화면일 때는 제한하지 않습니다.");
   guardSwitch=new Switch(this);guardSwitch.setText("잠금 중 차단 해제 설정 가드");guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));c.addView(guardSwitch);guardSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("guard_locked_settings",on).apply();FocusService.reload();});
-  c.addView(text("잠금 중 집중콩의 접근성 해제·강제 중지·삭제 화면과 유튜브 앱 정보 화면에서 뒤로 이동합니다. 전화·긴급 통화는 그대로 사용할 수 있습니다. 잠금 중 접근성의 집중콩 항목, 집중콩·유튜브 앱 관리, 디바이스 케어·루틴의 집중콩 항목, 날짜·시간 수동 변경, 삼성 인터넷 광고 차단 기능에서 켜져 있는 집중콩 항목은 가드 대상입니다. 10분 조기 해제 대기와 안전 모드는 비상구로 남습니다. 설정 UI가 바뀌거나 서비스가 중단되면 가드를 놓칠 수 있습니다.",12,Color.GRAY));
+  note(c,"집중콩을 끄거나 지우는 설정 화면을 닫습니다.","잠금 중 집중콩의 접근성 해제·강제 중지·삭제 화면과 유튜브 앱 정보 화면에서 뒤로 이동합니다. 전화·긴급 통화는 그대로 사용할 수 있습니다. 잠금 중 접근성의 집중콩 항목, 집중콩·유튜브 앱 관리, 디바이스 케어·루틴의 집중콩 항목, 날짜·시간 수동 변경, 삼성 인터넷 광고 차단 기능에서 켜져 있는 집중콩 항목은 가드 대상입니다. 10분 조기 해제 대기와 안전 모드는 비상구로 남습니다. 설정 UI가 바뀌거나 서비스가 중단되면 가드를 놓칠 수 있습니다.");
   newAppsSwitch=new Switch(this);newAppsSwitch.setText("잠금 후 새로 설치된 앱도 차단");newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));c.addView(newAppsSwitch);newAppsSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("block_new_apps",on).apply();FocusService.reload();});
+  note(c,"잠금을 시작한 뒤 설치한 앱을 막습니다.","잠금 시작 시각과 앱의 최초 설치 시각을 비교해 새 일반 앱을 제한합니다. 시스템 앱과 전화·긴급 기능은 제외합니다.");
   otherProfilesSwitch=new Switch(this);otherProfilesSwitch.setText("잠금 중 다른 프로필 앱도 차단");otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));c.addView(otherProfilesSwitch);otherProfilesSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;if(FocusLock.active(this)){refresh();return;}Prefs.get(this).edit().putBoolean("block_other_profiles",on).apply();FocusService.reload();});
-  c.addView(text("선택 옵션입니다. 잠금 시작 시각과 앱의 최초 설치 시각을 비교해 새 일반 앱을 제한합니다. 시스템 앱과 전화·긴급 기능은 제외합니다. 조회할 수 없는 다른 프로필 앱 창은 선택한 옵션으로 차단하지만, 보안 폴더의 창·이벤트 자체가 보이지 않으면 차단할 수 없습니다.",12,Color.GRAY));
+  note(c,"업무 프로필 같은 다른 공간의 앱을 막습니다.","조회할 수 없는 다른 프로필 앱의 창을 차단합니다. 보안 폴더의 창·이벤트 자체가 보이지 않으면 차단할 수 없습니다. 전화·긴급 기능은 제외합니다.");
   c.addView(text("이 옵션은 미지원 브라우저만 제한합니다. 삼성 인터넷 등 지원 브라우저에서 유튜브 도메인만 읽히거나 주소창이 숨겨진 경우, 화면 안 링크로 유튜브인지 확인한 뒤 쇼츠 플레이어 버튼 배치를 확인합니다. 주소·쇼츠 링크·플레이어 신호를 모두 읽지 못하면 감지가 누락될 수 있습니다. 일반 유튜브는 도메인만 보인다는 이유로 차단하지 않습니다. 삼성 브라우저가 페이지를 보여주지 않으면 잠금 중에는 유튜브 전체를 가리고, 주소까지 읽히지 않으면 미지원 브라우저처럼 제한합니다. 다른 사이트 주소가 읽히거나 설정 화면일 때는 제한하지 않습니다.",12,Color.GRAY));
-  c.addView(text("경로가 확인된 일반 영상은 허용합니다. 내장 웹 화면에서 새 채널을 만나면 강의/여가 분류를 물어봅니다.",14,Color.DKGRAY));
   page=pages[TAB_LOCK];c=card();c.addView(text("집중 잠금 · 조기 해제는 10분 뒤",20,Color.rgb(29,60,49)));
   lockStatus=text("",16,Color.DKGRAY);c.addView(lockStatus);
   c.addView(text("먼저 게임과 쇼츠 차단을 설정하세요. 잠금 중에는 차단 스위치와 게임 목록을 바꿀 수 없습니다. 정해진 시간이 끝나면 설정 잠금이 풀리며, 기존 차단은 유지됩니다.",14,Color.DKGRAY));
   startLockButton=button(c,"집중 잠금 시작",v->startLock());
-  unlockButton=button(c,"조기 해제 요청 · 10분 대기",v->{if(!FocusLock.active(this)){refresh();return;}if(FocusLock.ready(this)){new AlertDialog.Builder(this).setTitle("설정 잠금을 해제할까요?").setMessage("차단은 그대로 켜져 있고, 스위치와 게임 목록을 다시 바꿀 수 있습니다.").setNegativeButton("유지",null).setPositiveButton("설정 잠금 해제",(d,w)->{FocusLock.release(this);FocusService.reload();refresh();}).show();}else if(!FocusLock.requested(this)){FocusLock.request(this);refresh();}});
+  unlockButton=button(c,"조기 해제 요청 · 10분 대기",v->{if(!FocusLock.active(this)){refresh();return;}if(FocusLock.ready(this)){new AlertDialog.Builder(this).setTitle("설정 잠금을 해제할까요?").setMessage("차단은 그대로 켜져 있고, 스위치와 게임 목록을 다시 바꿀 수 있습니다. 지금 시간대의 예약 잠금은 오늘 다시 시작하지 않습니다.").setNegativeButton("유지",null).setPositiveButton("설정 잠금 해제",(d,w)->{if(ScheduleStore.release(this))LockNotice.clear(this);FocusService.reload();refresh();}).show();}else if(!FocusLock.requested(this)){FocusLock.request(this);refresh();}});
   cancelUnlockButton=button(c,"해제 요청 취소",v->{FocusLock.cancel(this);refresh();});
   c.addView(text("해제 대기는 앱을 닫거나 화면을 꺼도 진행됩니다. 기다린 뒤 돌아와 해제를 눌러야 합니다. 설정 가드는 화면 인식에 의존하므로 완전한 삭제·해제 방지는 아닙니다. 재부팅 뒤에는 시스템 네트워크 시각을 우선하며, 없으면 기기 시각으로 복원합니다. 재부팅 직후 네트워크 시각이 없거나 서비스가 연결되기 전에는 짧은 보호 공백이 생길 수 있습니다.",12,Color.GRAY));
+  noticeSwitch=new Switch(this);noticeSwitch.setText("잠금 시작·종료 알림");noticeSwitch.setPadding(0,dp(12),0,dp(4));c.addView(noticeSwitch);noticeSwitch.setOnCheckedChangeListener((v,on)->{if(syncing)return;LockNotice.set(this,on);refresh();});
+  c.addView(text("예약 잠금이 시작될 때와 잠금이 끝났을 때 알려 줍니다. 조기 해제하면 알리지 않습니다.",12,Color.GRAY));
   plan.build();
   c=card();c.addView(text("앱 삭제 · 10분 생각할 시간",20,Color.rgb(29,60,49)));removalStatus=text("",15,Color.DKGRAY);c.addView(removalStatus);
-  c.addView(text("집중 잠금 중에도 삭제 허용을 요청할 수 있습니다. 10분 뒤 직접 진행하면 집중콩의 삭제·앱 정보 화면을 5분 동안 허용합니다. 허용된 5분 동안 앱 정보에서 강제 중지·삭제·데이터 삭제를 하면 차단도 함께 꺼져요(조기 해제와 같은 비용). 잠금이 끝나면 대기 없이 삭제할 수 있습니다. 재부팅하면 삭제 대기는 다시 요청해야 합니다.",13,Color.DKGRAY));
+  c.addView(text("집중 잠금 중에도 삭제 허용을 요청할 수 있습니다. 10분 뒤 직접 진행하면 집중콩의 삭제·앱 정보 화면을 5분 동안 허용합니다. 허용된 5분 동안 앱 정보에서 강제 중지·삭제·데이터 삭제를 하면 차단도 함께 꺼져요(조기 해제와 같은 비용). 잠금이 끝나면 대기 없이 삭제할 수 있습니다. 재부팅하면 삭제 대기는 다시 요청해야 합니다. 기록을 남기려면 삭제하기 전에 ‘연결’ 탭에서 백업하세요.",13,Color.DKGRAY));
   removalButton=button(c,"삭제 허용 요청 · 10분 대기",v->removalAction());cancelRemovalButton=button(c,"삭제 허용 요청 취소",v->{RemovalAccess.cancel(this);FocusService.reload();refresh();});
   page=pages[TAB_BLOCK];c=card();c.addView(text("유튜브 앱",20,Color.rgb(29,60,49)));
-  c.addView(text("쇼츠 차단이 켜져 있으면 집중 잠금 중에는 유튜브 앱 전체를 홈으로 보냅니다. 일반 영상은 내장 웹 화면을 이용하세요. 잠금 밖에서는 쇼츠 플레이어 ID가 확인된 화면만 뒤로 보내고 남아 있으면 홈으로 이동합니다. 유튜브 업데이트로 ID가 바뀌면 감지가 누락될 수 있습니다.",14,Color.DKGRAY));
+  note(c,"잠금 중에는 앱 전체, 평소에는 쇼츠만 막습니다.","쇼츠 차단이 켜져 있으면 집중 잠금 중에는 유튜브 앱 전체를 홈으로 보냅니다. 일반 영상은 내장 웹 화면을 이용하세요. 잠금 밖에서는 쇼츠 플레이어 ID가 확인된 화면만 뒤로 보내고 남아 있으면 홈으로 이동합니다. 유튜브 업데이트로 ID가 바뀌면 감지가 누락될 수 있습니다.");
   page=pages[TAB_WEB];modes.build();
   c=card();c.addView(text("웹 유튜브",20,Color.rgb(29,60,49)));
   c.addView(text("주소창의 텍스트·설명, 클릭한 쇼츠 링크와 웹 쇼츠 플레이어의 버튼 배치를 확인합니다. 쇼츠에서 뒤로 이동한 뒤에도 쇼츠 주소나 화면 신호가 남으면 홈으로 이동합니다. 주소창 숨김·인앱 화면·브라우저 변경에 따라 감지가 누락될 수 있습니다.",14,Color.DKGRAY));
@@ -112,6 +125,7 @@ public class MainActivity extends Activity {
   button(c,"접근성 설정 열기",v->startActivity(new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)));
   button(c,"이 앱의 정보 열기",v->startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,android.net.Uri.parse("package:"+getPackageName()))));
   c.addView(text("APK 설치 후 ‘제한된 설정’이 표시되면 앱 정보의 메뉴에서 허용할 수 있는지 확인하세요. 기기 보안 설정이 설치나 권한을 막으면 보안 기능을 해제하지 마세요.",12,Color.GRAY));
+  backup.build();
   page.addView(text("0.15 베타 · 삼성 인터넷 쇼츠 차단 보강 · 예약 잠금 · 위젯 · 연속 기록",12,Color.GRAY));
   page.addView(text("바로가기 설정을 읽지 못하는 기기에서는 등록 여부를 확실히 알 수 없습니다. 전화·긴급 통화·SystemUI는 차단하지 않습니다. 잠금 중에는 선택한 설정 가드가 적용됩니다. 루팅·유튜브 앱 수정 없이 동작하며 광고·추적 SDK는 없습니다.",12,Color.GRAY));
   int saved=Prefs.get(this).getInt("main_tab",TAB_LOCK);showTab(saved>=0&&saved<TABS.length?saved:TAB_LOCK,false);
@@ -151,9 +165,9 @@ public class MainActivity extends Activity {
   if(notice.contentEquals(connectionNotice.getText()))return;
   connectionNotice.setText(notice);connectionNotice.setVisibility(notice.isEmpty()?View.GONE:View.VISIBLE);
  }
- private void refresh(){runSchedule();refreshConnection();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();SamsungContentBlocker.sync(this);SiteCut.sync(this);modes.refresh();if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
+ private void refresh(){runSchedule();refreshConnection();plan.refresh();FocusWidget.refresh(this,false);refreshRemoval();backup.refresh();SamsungContentBlocker.sync(this);SiteCut.sync(this);modes.refresh();if(status!=null)status.setText(FocusService.diagnostics(this));if(gameSummary!=null)gameSummary.setText("선택한 앱 "+Prefs.games(this).size()+"개 · 잠금 중에는 Android가 게임으로 분류한 앱도 자동 차단합니다.");
   if(petStatus!=null){long xp=GrowthTracker.xp(this);int level=GrowthRules.level(xp);String next=level<4?"다음 성장까지 "+(GrowthRules.THRESHOLDS[level+1]-xp)+" XP":"모든 성장 단계 달성 · 연구는 계속!";petStatus.setText("Lv."+(level+1)+" "+GrowthRules.NAMES[level]+"  ·  "+xp+" XP\n"+next);long base=GrowthRules.THRESHOLDS[level];petProgress.setProgress(level==4?1000:(int)Math.min(1000,(xp-base)*1000/(GrowthRules.THRESHOLDS[level+1]-base)));petSpeech.setText(FocusService.connected()&&GrowthTracker.eligible(this)?"“한 번에 한 문제씩. 지금도 조금씩 자라고 있어.”":"“기다리고 있을게. 연결을 켜면 다시 함께 시작하자.”");}
-  if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
+  if(lockStatus==null)return;boolean locked=FocusLock.active(this),requested=FocusLock.requested(this);syncing=true;enabledSwitch.setChecked(Prefs.enabled(this));shortsSwitch.setChecked(Prefs.get(this).getBoolean("shorts",true));strictSwitch.setChecked(Prefs.get(this).getBoolean("strict_locked_web",true));guardSwitch.setChecked(Prefs.get(this).getBoolean("guard_locked_settings",true));newAppsSwitch.setChecked(Prefs.get(this).getBoolean("block_new_apps",false));otherProfilesSwitch.setChecked(Prefs.get(this).getBoolean("block_other_profiles",true));noticeSwitch.setChecked(LockNotice.ready(this));syncing=false;enabledSwitch.setEnabled(!locked);shortsSwitch.setEnabled(!locked);strictSwitch.setEnabled(!locked);guardSwitch.setEnabled(!locked);newAppsSwitch.setEnabled(!locked);otherProfilesSwitch.setEnabled(!locked);gamesButton.setEnabled(!locked);startLockButton.setVisibility(locked?View.GONE:View.VISIBLE);unlockButton.setVisibility(locked?View.VISIBLE:View.GONE);cancelUnlockButton.setVisibility(requested?View.VISIBLE:View.GONE);
   String message="설정 잠금 꺼짐 · 차단 설정 변경 가능";
   if(locked){message="집중 잠금 남은 시간 "+FocusLock.format(FocusLock.remaining(this));if(requested)message+="\n"+(FocusLock.ready(this)?"대기 완료 · 아래 버튼으로 해제 가능":"조기 해제까지 "+FocusLock.format(FocusLock.waitRemaining(this)));}
   lockStatus.setText(message);if(headerStatus!=null)headerStatus.setText(locked?"집중 잠금 중 · 남은 시간 "+FocusLock.format(FocusLock.remaining(this)):"강의는 보고, 쇼츠는 멈추고.");unlockButton.setEnabled(!requested||FocusLock.ready(this));unlockButton.setText(FocusLock.ready(this)?"설정 잠금 해제":requested?"해제 대기 중":"조기 해제 요청 · 10분 대기");
@@ -174,9 +188,9 @@ public class MainActivity extends Activity {
    ShortcutCheck.warned=true;CheckBox hide=new CheckBox(this);hide.setText("다시 보지 않기");new AlertDialog.Builder(this).setMessage("바로가기 설정을 읽지 못했어요. "+DeviceConstants.SHORTCUT_NOTICE).setView(hide).setPositiveButton("경고 확인 후 시작",(d,w)->{Prefs.get(this).edit().putBoolean("shortcut_warning_hidden",hide.isChecked()).apply();beginLock(minutes);}).setNegativeButton("취소",null).show();return;}
   beginLock(minutes);
  }
- private void beginLock(int minutes){FocusLock.start(this,minutes);FocusService.reload();refresh();}
+ private void beginLock(int minutes){FocusLock.start(this,minutes);FocusService.reload();refresh();LockNotice.offer(this);}
  /** The service and its alarm start scheduled locks; this covers the time the app is open without them. */
- private void runSchedule(){ScheduleAlarm.start(this);ScheduleAlarm.sync(this);}
+ private void runSchedule(){ScheduleAlarm.start(this);ScheduleAlarm.sync(this);LockNotice.tick(this);}
  private void chooseGames(){
   if(FocusLock.active(this))return;
   PackageManager pm=getPackageManager();Intent q=new Intent(Intent.ACTION_MAIN);q.addCategory(Intent.CATEGORY_LAUNCHER);

@@ -34,6 +34,16 @@ final class FocusHistory {
   return days;
  }
 
+ /** All saved days, including the running lock up to now. */
+ static String saved(Context c){sync(c);return Prefs.get(c).getString("focus_days","");}
+
+ /** Replaces the history with that of a backup; what ran before is not added on top. */
+ static void restore(Context c,String days,int goal){
+  sync(c);SharedPreferences.Editor e=Prefs.get(c).edit().putInt("focus_goal",goal);
+  if(days!=null)e.putString("focus_days",GoalRules.serialize(GoalRules.parse(days)));
+  e.apply();
+ }
+
  private static long total(Context c){
   long duration=Prefs.get(c).getLong("lock_duration",0);
   return duration<=0?0:duration-FocusLock.remaining(c);

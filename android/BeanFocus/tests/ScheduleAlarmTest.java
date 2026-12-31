@@ -39,6 +39,8 @@ public class ScheduleAlarmTest {
   for(int i=0;i<5;i++){SystemClock.now+=3;ScheduleAlarm.sync(c);}
   check(alarms.exact==before+1,"small clock differences do not set the alarm again");
   check(Math.abs(alarms.at-(System.currentTimeMillis()+FocusLock.remaining(c)+1000))<1500,"a window opening during a lock waits for its end");
+  SystemClock.now+=60*60000L;LockNotice.allowed=true;int toasts=Toast.shown;daily(LocalDateTime.now().minusMinutes(1),30);ring();
+  check(FocusLock.active(c)&&LockNotice.shown==1&&Toast.shown==toasts,"a notification takes the place of the short message");
   check(ScheduleAlarm.diagnostics(c).contains("다음 ")&&ScheduleAlarm.diagnostics(c).contains("마지막으로 울림"),"diagnostics show both times");
   System.out.println("Schedule alarm: "+n+" checks passed (Android API fakes, not a device test)");
  }
