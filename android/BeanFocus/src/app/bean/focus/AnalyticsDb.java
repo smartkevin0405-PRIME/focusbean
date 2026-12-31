@@ -42,7 +42,7 @@ final class AnalyticsDb extends SQLiteOpenHelper {
  synchronized void replaceGameDays(Map<String,Map<String,Long>> byDay,Set<String> covered){SQLiteDatabase d=getWritableDatabase();d.beginTransaction();try{for(String day:covered){d.delete("game_daily","day=?",new String[]{day});ContentValues cov=new ContentValues();cov.put("day",day);d.insertWithOnConflict("game_coverage",null,cov,SQLiteDatabase.CONFLICT_REPLACE);Map<String,Long> rows=byDay.get(day);if(rows!=null)for(Map.Entry<String,Long> row:rows.entrySet()){ContentValues v=new ContentValues();v.put("day",day);v.put("pkg",row.getKey());v.put("ms",row.getValue());d.insertWithOnConflict("game_daily",null,v,SQLiteDatabase.CONFLICT_REPLACE);}}d.setTransactionSuccessful();}finally{d.endTransaction();}}
  synchronized void export(BackupFormat.Sink out) throws java.io.IOException {
   for(BackupFormat.Table t:BackupFormat.TABLES)try(Cursor c=getReadableDatabase().rawQuery("SELECT "+android.text.TextUtils.join(",",t.columns)+" FROM "+t.name,null)){
-   while(c.moveToNext()){String[] row=new String[t.columns.length];for(int i=0;i<row.length;i++)row[i]=c.getString(i);out.row(t,row);}
+   while(c.moveToNext()){String[] row=new String[t.columns.length];for(int i=0;i<row.length;i++)row[i]=t.types.charAt(i)=='R'?Double.toString(c.getDouble(i)):c.getString(i);out.row(t,row);} // getString rounds to six digits
   }
  }
  interface Source {void rows(BackupFormat.Sink into) throws java.io.IOException;}

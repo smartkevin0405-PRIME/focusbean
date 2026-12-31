@@ -119,6 +119,7 @@ database = (src / 'AnalyticsDb.java').read_text(encoding='utf-8-sig')
 layout = {t: [c.split()[0] for c in re.sub(r',PRIMARY KEY\(.*', '', cols).split(',')] for t, cols in re.findall(r'CREATE TABLE (\w+)\((.*?)\)"', database)}
 carried = {m[0]: re.findall(r'"(\w+)"', m[1]) for m in re.findall(r'new Table\("(\w+)","[LRDS]+",([^)]*)\)', (src / 'BackupFormat.java').read_text(encoding='utf-8-sig'))}
 assert {t: [c for c in cols if c != 'id' or t in ('channels', 'channel_alias')] for t, cols in layout.items()} == carried, (layout, carried)
+assert "=='R'?Double.toString(c.getDouble(i))" in database  # Android's getString keeps six digits only
 backup = (src / 'BackupCard.java').read_text(encoding='utf-8-sig')
 assert backup.index('BackupFormat.Info info=read(file,null);\n    return') < backup.index('AnalyticsDb.get(app).restore(')
 assert 'if(FocusLock.active(activity))' in backup[backup.index('private void restore('):]
